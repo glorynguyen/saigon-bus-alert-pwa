@@ -302,6 +302,10 @@ function renderRoute20Stops(stops, routePath) {
 
   renderFavoriteStops();
   renderRoute20StopList();
+  route20Status.textContent = routePath.length > 1
+    ? `${stops.length} trạm · chiều Nhà Bè đến Bến Thành`
+    : `${stops.length} trạm · đường nối theo thứ tự trạm`;
+  requestAnimationFrame(() => route20Map?.invalidateSize());
 }
 
 function renderRoute20StopList() {
@@ -334,10 +338,6 @@ function renderRoute20StopList() {
     row.append(button, createFavoriteButton(stop));
     route20StopList.append(row);
   });
-  route20Status.textContent = routePath.length > 1
-    ? `${stops.length} trạm · chiều Nhà Bè đến Bến Thành`
-    : `${stops.length} trạm · đường nối theo thứ tự trạm`;
-  requestAnimationFrame(() => route20Map?.invalidateSize());
 }
 
 async function loadRoute20Stops() {
