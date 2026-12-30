@@ -278,6 +278,22 @@ label { display: block; margin-bottom: 8px; font-size: 12px; font-weight: 700; }
 .stop-option small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
 .stop-option .arrow { color: var(--green); font-size: 18px; }
 
+.favorites-section { margin: 0 0 16px 47px; }
+.favorites-heading { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:8px; }
+.favorites-heading h3 { margin:0; color:var(--green); font-size:12px; font-weight:800; }
+.favorites-heading > span, .favorite-empty { color:var(--muted); font-size:10px; }
+.favorite-stops { display:grid; gap:6px; }
+.favorite-empty { margin:0; padding:10px 12px; border-radius:10px; background:#f8faf8; line-height:1.5; }
+.favorite-stop-row, .stop-option-row, .route-stop-row { display:flex; align-items:stretch; gap:6px; min-width:0; }
+.favorite-stop, .stop-option { min-width:0; flex:1; }
+.favorite-stop { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border:1px solid #cfe5d7; border-radius:11px; background:#f2f8f4; text-align:left; }
+.favorite-stop strong { display:block; font-size:11px; }
+.favorite-stop small { display:block; margin-top:3px; color:var(--muted); font-size:9px; }
+.favorite-toggle { display:grid; width:42px; min-width:42px; place-items:center; border:1px solid var(--line); border-radius:10px; color:#a0aaa4; background:#fff; font-size:21px; line-height:1; }
+.favorite-toggle[aria-pressed="true"] { border-color:#f0df9e; color:#b78300; background:#fffaf0; }
+.favorite-toggle:focus-visible, .favorite-stop:focus-visible, .stop-option:focus-visible, .route-stop:focus-visible { outline:2px solid #4d9d7c; outline-offset:2px; }
+.route-stop-row .route-stop, .stop-option-row .stop-option { min-width:0; flex:1; }
+
 .settings-row, .action-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .settings-row { margin-bottom: 15px; }
 .settings-row label { margin: 0; }
@@ -337,6 +353,8 @@ footer a:hover { text-decoration: underline; }
   .shell { width: min(100% - 24px, 650px); padding-top: 30px; }
   .card { padding: 19px 16px; border-radius: 17px; }
   .route-summary { margin-left: 0; }
+  .favorites-section { margin-left: 0; }
+  .favorites-heading { align-items:flex-start; flex-direction:column; gap:3px; }
   .route-map { height: 250px; }
   .route-stop-list { max-height: 230px; }
   .search-row { gap: 6px; }
