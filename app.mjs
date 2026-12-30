@@ -1,4 +1,4 @@
-import { fetchJson, flattenArrivals, flattenStops, includesRoute, normalizeFavoriteStops, normalizeRoutePath, orderStopsByIds, toggleFavoriteStop } from "./data.mjs";
+import { estimateBusPosition, fetchJson, flattenArrivals, flattenStops, includesRoute, normalizeFavoriteStops, normalizeRoutePath, orderStopsByIds, toggleFavoriteStop } from "./data.mjs";
 import { isNewerVersion } from "./version.mjs";
 const POLL_INTERVAL_MS = 45_000;
 const ALERT_DEDUPE_MS = 10 * 60_000;
@@ -37,6 +37,10 @@ let route20Stops = [];
 let currentSearchStops = [];
 let favoriteStops = readFavoriteStops();
 let route20Map = null;
+let busLayer = null;
+let stopHighlight = null;
+let needsBusFit = false;
+const routePaths = new Map();
 const alertedVehicles = readAlertHistory();
 
 $("#app-version").textContent = `v${APP_VERSION}`;
@@ -179,6 +183,58 @@ async function sendArrivalAlerts(arrivals, stop) {
   saveAlertHistory();
 }
 
+function focusStop(stop) {
+  busLayer?.clearLayers();
+  stopHighlight?.remove();
+  needsBusFit = true;
+  if (!route20Map || !Number.isFinite(stop.lat) || !Number.isFinite(stop.lng)) return;
+  stopHighlight = L.circleMarker([stop.lat, stop.lng], { radius: 13, color: "#d05b3f", weight: 4, fill: false, interactive: false }).addTo(route20Map);
+  route20Map.setView([stop.lat, stop.lng], 16);
+}
+
+async function loadRoutePath(routeId, varId) {
+  const key = `${routeId}/${varId}`;
+  if (routePaths.has(key)) return routePaths.get(key);
+  try {
+    const path = normalizeRoutePath(await fetchJson(`/api/path?routeId=${encodeURIComponent(routeId)}&varId=${encodeURIComponent(varId)}`));
+    if (path.length) routePaths.set(key, path);
+    return path;
+  } catch (error) {
+    console.warn("Không tải được đường đi của xe:", error);
+    return [];
+  }
+}
+
+async function showBuses(arrivals, stop, session) {
+  if (!route20Map) return;
+  const buses = [];
+  for (const arrival of arrivals.slice(0, 3)) {
+    const path = await loadRoutePath(arrival.routeId, arrival.varId);
+    const position = estimateBusPosition(path, stop, arrival.distance);
+    if (position) buses.push({ arrival, position });
+  }
+  if (session !== monitorSession) return;
+  busLayer ??= L.layerGroup().addTo(route20Map);
+  busLayer.clearLayers();
+  if (!arrivals.length) return;
+  const icon = L.divIcon({ html: '<span style="font-size:28px;line-height:32px">🚌</span>', className: "", iconSize: [32, 32] });
+  for (const { arrival, position } of buses) {
+    L.marker(position, { icon, zIndexOffset: 1000 })
+      .bindTooltip(`${arrival.vehicle || "Xe"} · ${formatMinutes(arrival.seconds)} · vị trí ước tính`)
+      .addTo(busLayer);
+  }
+  const note = document.createElement("p");
+  note.className = "empty-arrivals";
+  note.textContent = buses.length
+    ? "🚌 Vị trí xe trên bản đồ là ước tính theo khoảng cách, không phải GPS."
+    : "Chưa ước tính được vị trí xe trên bản đồ.";
+  arrivalsContainer.append(note);
+  if (needsBusFit && buses.length) {
+    route20Map.fitBounds(L.latLngBounds([[stop.lat, stop.lng], buses[0].position]), { padding: [40, 40], maxZoom: 16 });
+    needsBusFit = false;
+  }
+}
+
 async function pollArrivals() {
   if (!selectedStop) return;
   const session = monitorSession;
@@ -188,10 +244,12 @@ async function pollArrivals() {
     if (session !== monitorSession) return;
     latestArrivals = flattenArrivals(payload, selectedRoute);
     renderArrivals(latestArrivals);
+    showBuses(latestArrivals, stop, session).catch((error) => console.warn("Không vẽ được xe:", error));
   } catch (error) {
     if (session !== monitorSession) return;
     latestArrivals = [];
     arrivalsContainer.replaceChildren();
+    busLayer?.clearLayers();
     setMonitorMessage(`Không lấy được ETA: ${error.message}. Sẽ thử lại.`);
     return;
   }
@@ -224,6 +282,7 @@ function stopMonitoring() {
   pollTimer = null;
   monitorSession += 1;
   latestArrivals = [];
+  busLayer?.clearLayers();
   monitorButton.textContent = "Bắt đầu theo dõi";
   monitorButton.dataset.running = "false";
   setMonitorMessage("Đã dừng theo dõi");
@@ -240,6 +299,7 @@ function selectStop(stop) {
   });
   latestArrivals = [];
   arrivalsContainer.replaceChildren();
+  focusStop(stop);
   if (monitorButton.dataset.running === "true") startMonitoring();
   else setMonitorMessage("Đã chọn trạm · sẵn sàng theo dõi");
 }
@@ -351,12 +411,7 @@ function renderRoute20StopList() {
     address.textContent = stop.address || `Mã trạm ${stop.id}`;
     text.append(name, address);
     button.append(number, text);
-    button.addEventListener("click", () => {
-      selectStop(stop);
-      if (route20Map && Number.isFinite(stop.lat) && Number.isFinite(stop.lng)) {
-        route20Map.panTo([stop.lat, stop.lng]);
-      }
-    });
+    button.addEventListener("click", () => selectStop(stop));
     row.append(button, createFavoriteButton(stop));
     route20StopList.append(row);
   });

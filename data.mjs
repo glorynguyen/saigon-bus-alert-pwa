@@ -109,7 +109,9 @@ export function flattenArrivals(payload, routeNumber) {
               destination: value.vN ?? value.destination ?? "",
               vehicle: String(arrival.v ?? arrival.vehicle ?? ""),
               seconds,
-              distance: Number(arrival.d),
+              distance: Number(arrival.d ?? NaN),
+              routeId: value.r,
+              varId: value.v,
               speed: Number(arrival.s),
               updatedAt: arrival.dts ?? null,
             });
@@ -122,4 +124,27 @@ export function flattenArrivals(payload, routeNumber) {
   };
   visit(payload);
   return results.sort((a, b) => a.seconds - b.seconds);
+}
+
+// EBMS không trả toạ độ xe: lùi từ trạm dọc đường tuyến một đoạn bằng khoảng cách còn lại.
+export function estimateBusPosition(path, stop, distance, maxOffset = 150) {
+  if (!Number.isFinite(stop?.lat) || !Number.isFinite(stop?.lng) || !Number.isFinite(distance) || distance < 0) return null;
+  const mx = 111_320 * Math.cos((stop.lat * Math.PI) / 180);
+  const points = path.map(([lat, lng]) => [(lng - stop.lng) * mx, (lat - stop.lat) * 110_540]);
+  const along = [0];
+  let nearest = null;
+  for (let i = 1; i < points.length; i++) {
+    const [ax, ay] = points[i - 1];
+    const dx = points[i][0] - ax, dy = points[i][1] - ay, length = Math.hypot(dx, dy);
+    const t = length ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (length * length))) : 0;
+    const offset = Math.hypot(ax + t * dx, ay + t * dy);
+    if (!nearest || offset < nearest.offset) nearest = { offset, at: along[i - 1] + t * length };
+    along.push(along[i - 1] + length);
+  }
+  if (!nearest || nearest.offset > maxOffset || distance > nearest.at) return null;
+  const target = nearest.at - distance;
+  let i = 1;
+  while (i < along.length - 1 && along[i] < target) i++;
+  const t = along[i] === along[i - 1] ? 0 : (target - along[i - 1]) / (along[i] - along[i - 1]);
+  return [0, 1].map((axis) => path[i - 1][axis] + t * (path[i][axis] - path[i - 1][axis]));
 }

@@ -1,4 +1,4 @@
-const CACHE_NAME = "saigon-bus-alert-v6";
+const CACHE_NAME = "saigon-bus-alert-v7";
 const SHELL_FILES = ["./", "./index.html", "./styles.css", "./app.mjs", "./data.mjs", "./version.mjs", "./route20-order.json", "./manifest.json", "./version.json", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
