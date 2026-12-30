@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0b6b50">
     <meta name="description" content="Theo dõi ETA xe buýt TP.HCM và nhận thông báo khi xe sắp tới trạm.">
-    <meta name="app-version" content="1.2.0">
+    <meta name="app-version" content="1.3.0">
     <link rel="manifest" href="./manifest.json">
     <link rel="icon" href="./icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -43,6 +43,10 @@
           <strong>Tuyến 20 <span>Nhà Bè → Bến Thành</span></strong>
           <span id="route20-status" role="status">Đang tải lộ trình…</span>
         </div>
+        <section class="favorites-section" aria-labelledby="favorites-title">
+          <div class="favorites-heading"><h3 id="favorites-title">★ Trạm yêu thích</h3><span>Chọn nhanh trạm đã lưu</span></div>
+          <div id="favorite-stops" class="favorite-stops" aria-live="polite"></div>
+        </section>
         <div id="route-map" class="route-map" role="application" aria-label="Bản đồ trạm tuyến 20"></div>
         <div id="route20-stops" class="route-stop-list" aria-label="Các trạm theo thứ tự Nhà Bè đến Bến Thành"></div>
         <div class="search-separator"><span>Hoặc tìm theo tuyến khác</span></div>
