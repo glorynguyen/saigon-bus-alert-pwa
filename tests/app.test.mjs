@@ -55,7 +55,7 @@ test("arrival response is filtered by route and sorted by seconds remaining", ()
 
 test("favorite stops are normalized, deduplicated and retain quick-select details", () => {
   const favorites = normalizeFavoriteStops([
-    { id: 7, name: " Trạm A ", routeNumber: 20, address: "Đường A" },
+    { id: 7, name: " Trạm A ", routeNumber: 20, address: "Đường A", lat: null, lng: null },
     { id: "7", name: "Trạm trùng" },
     { id: null, name: "Không hợp lệ" },
   ]);
