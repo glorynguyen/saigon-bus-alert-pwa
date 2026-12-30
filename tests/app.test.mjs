@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { flattenArrivals, flattenStops, includesRoute, normalizeRoute, normalizeRoutePath, orderStopsByIds } from "../data.mjs";
+import { flattenArrivals, flattenStops, includesRoute, normalizeFavoriteStops, normalizeRoute, normalizeRoutePath, orderStopsByIds, toggleFavoriteStop } from "../data.mjs";
 import { isNewerVersion } from "../version.mjs";
 
 test("release version comparison detects newer SemVer without treating downgrades as updates", () => {
@@ -51,4 +51,19 @@ test("arrival response is filtered by route and sorted by seconds remaining", ()
   ], "20");
   assert.deepEqual(result.map(({ vehicle }) => vehicle), ["50A2", "50A1"]);
   assert.equal(result[0].seconds, 80);
+});
+
+test("favorite stops are normalized, deduplicated and retain quick-select details", () => {
+  const favorites = normalizeFavoriteStops([
+    { id: 7, name: " Trạm A ", routeNumber: 20, address: "Đường A" },
+    { id: "7", name: "Trạm trùng" },
+    { id: null, name: "Không hợp lệ" },
+  ]);
+  assert.deepEqual(favorites, [{ id:"7", name:"Trạm A", address:"Đường A", routeNumber:"20", routes:"", lat:null, lng:null }]);
+});
+test("toggling a favorite adds it once and removes it by stable stop id", () => {
+  const stop = { id:42, name:"Bến xe", routeNumber:"20", lat:10.7, lng:106.7 };
+  const added = toggleFavoriteStop([], stop);
+  assert.equal(added.length, 1); assert.equal(added[0].id, "42");
+  assert.deepEqual(toggleFavoriteStop(added, {...stop, id:"42"}), []);
 });
