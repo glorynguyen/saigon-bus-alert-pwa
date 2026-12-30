@@ -1,4 +1,4 @@
-import { flattenArrivals, flattenStops, includesRoute } from "./data.mjs";
+import { flattenArrivals, flattenStops, includesRoute, normalizeRoutePath, orderStopsByIds } from "./data.mjs";
 import { isNewerVersion } from "./version.mjs";
 const POLL_INTERVAL_MS = 45_000;
 const ALERT_DEDUPE_MS = 10 * 60_000;
@@ -27,11 +27,17 @@ const reminderMinutes = $("#reminder-minutes");
 const updateBanner = $("#update-banner");
 const updateMessage = $("#update-message");
 const updateButton = $("#update-button");
+const route20Status = $("#route20-status");
+const route20StopList = $("#route20-stops");
+const routeMapElement = $("#route-map");
 
 let selectedStop = null;
 let pollTimer = null;
 let latestArrivals = [];
 let latestVersion = null;
+let stopsCatalog = null;
+let route20Stops = [];
+let route20Map = null;
 const alertedVehicles = readAlertHistory();
 
 $("#app-version").textContent = `v${APP_VERSION}`;
@@ -152,9 +158,10 @@ function stopMonitoring() {
 
 function selectStop(stop) {
   selectedStop = stop;
+  if (stop.routeNumber) routeInput.value = stop.routeNumber;
   selectedStopLabel.textContent = `${stop.name}${stop.address ? ` · ${stop.address}` : ""} (mã trạm ${stop.id})`;
   monitorButton.disabled = false;
-  stopResults.querySelectorAll(".stop-option").forEach((button) => {
+  document.querySelectorAll(".stop-option, .route-stop").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.stopId === stop.id));
   });
   arrivalsContainer.replaceChildren();
@@ -189,6 +196,108 @@ function renderStopOptions(stops) {
   }
 }
 
+function renderRoute20Stops(stops, routePath) {
+  route20StopList.replaceChildren();
+  route20Stops = stops;
+  const mappedStops = stops.filter((stop) => Number.isFinite(stop.lat) && Number.isFinite(stop.lng));
+  if (mappedStops.length === 0) {
+    routeMapElement.textContent = "Không có tọa độ để hiển thị bản đồ.";
+    return;
+  }
+
+  if (window.L) {
+    route20Map = L.map(routeMapElement, { scrollWheelZoom: false });
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).addTo(route20Map);
+    const stopPoints = mappedStops.map((stop) => [stop.lat, stop.lng]);
+    const linePoints = routePath.length > 1 ? routePath : stopPoints;
+    L.polyline(linePoints, { color: "#0b6b50", weight: 4, opacity: 0.8 }).addTo(route20Map);
+    mappedStops.forEach((stop) => {
+      const index = stops.indexOf(stop);
+      const isTerminal = index === 0 || index === stops.length - 1;
+      const marker = L.circleMarker([stop.lat, stop.lng], {
+        radius: isTerminal ? 8 : 6,
+        color: "#fff",
+        weight: 2,
+        fillColor: isTerminal ? "#d05b3f" : "#0b6b50",
+        fillOpacity: 1,
+      }).addTo(route20Map);
+      marker.bindTooltip(String(index + 1), { permanent: true, direction: "center", className: "route-marker-number" });
+      marker.on("click", () => selectStop(stop));
+      const popup = document.createElement("div");
+      popup.className = "map-popup";
+      const name = document.createElement("strong");
+      name.textContent = `${index + 1}. ${stop.name}`;
+      const select = document.createElement("button");
+      select.type = "button";
+      select.textContent = "Chọn trạm";
+      select.addEventListener("click", () => selectStop(stop));
+      popup.append(name, select);
+      marker.bindPopup(popup);
+    });
+    route20Map.fitBounds(L.latLngBounds(stopPoints), { padding: [18, 18] });
+  } else {
+    routeMapElement.textContent = "Không tải được thư viện bản đồ. Bạn vẫn có thể chọn trạm theo danh sách.";
+  }
+
+  stops.forEach((stop, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "route-stop";
+    button.dataset.stopId = stop.id;
+    button.setAttribute("aria-pressed", "false");
+    const number = document.createElement("span");
+    number.className = "route-stop-number";
+    number.textContent = String(index + 1);
+    const text = document.createElement("span");
+    const name = document.createElement("strong");
+    name.textContent = stop.name;
+    const address = document.createElement("small");
+    address.textContent = stop.address || `Mã trạm ${stop.id}`;
+    text.append(name, address);
+    button.append(number, text);
+    button.addEventListener("click", () => {
+      selectStop(stop);
+      if (route20Map && Number.isFinite(stop.lat) && Number.isFinite(stop.lng)) {
+        route20Map.panTo([stop.lat, stop.lng]);
+      }
+    });
+    route20StopList.append(button);
+  });
+  route20Status.textContent = routePath.length > 1
+    ? `${stops.length} trạm · chiều Nhà Bè đến Bến Thành`
+    : `${stops.length} trạm · đường nối theo thứ tự trạm`;
+  requestAnimationFrame(() => route20Map?.invalidateSize());
+}
+
+async function loadRoute20Stops() {
+  try {
+    const [order, payload] = await Promise.all([
+      fetchJson("./route20-order.json"),
+      fetchJson("/api/stops"),
+    ]);
+    stopsCatalog = flattenStops(payload);
+    const ordered = orderStopsByIds(order, stopsCatalog);
+    if (ordered.length === 0) throw new Error("Không tìm thấy trạm tuyến 20.");
+    ordered.forEach((stop) => { stop.routeNumber = "20"; });
+    let routePath = [];
+    try {
+      routePath = normalizeRoutePath(await fetchJson("/api/route20-path"));
+    } catch (error) {
+      console.warn("Không tải được hình học tuyến 20, dùng đường nối giữa các trạm:", error);
+    }
+    renderRoute20Stops(ordered, routePath);
+    if (ordered.length !== order.length) {
+      route20Status.textContent = `${ordered.length}/${order.length} trạm đang có dữ liệu`;
+    }
+  } catch (error) {
+    route20Status.textContent = `Không tải được tuyến 20: ${error.message}`;
+    routeMapElement.textContent = "Hãy thử tìm tuyến 20 bên dưới hoặc tải lại trang.";
+  }
+}
+
 searchForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const routeNumber = routeInput.value.trim();
@@ -197,9 +306,15 @@ searchForm.addEventListener("submit", async (event) => {
   searchStatus.textContent = "Đang tìm trạm tuyến…";
   monitorButton.disabled = true;
   try {
-    const stops = flattenStops(await fetchJson("/api/stops"))
+    stopsCatalog ??= flattenStops(await fetchJson("/api/stops"));
+    const order = routeNumber === "20"
+      ? new Map(route20Stops.map((stop, index) => [stop.id, index]))
+      : null;
+    const stops = stopsCatalog
       .filter((stop) => includesRoute(stop.routes, routeNumber))
-      .sort((a, b) => a.name.localeCompare(b.name, "vi"));
+      .sort((a, b) => order
+        ? (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.id) ?? Number.MAX_SAFE_INTEGER)
+        : a.name.localeCompare(b.name, "vi"));
     renderStopOptions(stops);
     searchStatus.textContent = `Tìm thấy ${stops.length} trạm có tuyến ${routeNumber}.`;
   } catch (error) {
@@ -258,6 +373,7 @@ if ("Notification" in window && Notification.permission === "granted") {
   notifyButton.textContent = "Thông báo đã được cho phép";
 }
 
+loadRoute20Stops();
 checkForUpdate();
 setInterval(() => {
   if (document.visibilityState === "visible") checkForUpdate();

@@ -5,9 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0b6b50">
     <meta name="description" content="Theo dõi ETA xe buýt TP.HCM và nhận thông báo khi xe sắp tới trạm.">
-    <meta name="app-version" content="1.1.0">
+    <meta name="app-version" content="1.2.0">
     <link rel="manifest" href="./manifest.json">
     <link rel="icon" href="./icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <link rel="stylesheet" href="./styles.css">
     <title>Nhắc xe buýt Sài Gòn</title>
   </head>
@@ -35,9 +36,16 @@
           <span class="step">01</span>
           <div>
             <h2 id="setup-title">Chọn trạm cần theo dõi</h2>
-            <p>Tìm các trạm có phục vụ tuyến bạn đi.</p>
+            <p>Tuyến 20 theo chiều Nhà Bè đến Bến Thành.</p>
           </div>
         </div>
+        <div class="route-summary">
+          <strong>Tuyến 20 <span>Nhà Bè → Bến Thành</span></strong>
+          <span id="route20-status" role="status">Đang tải lộ trình…</span>
+        </div>
+        <div id="route-map" class="route-map" role="application" aria-label="Bản đồ trạm tuyến 20"></div>
+        <div id="route20-stops" class="route-stop-list" aria-label="Các trạm theo thứ tự Nhà Bè đến Bến Thành"></div>
+        <div class="search-separator"><span>Hoặc tìm theo tuyến khác</span></div>
         <form id="search-form">
           <label for="route-number">Số tuyến</label>
           <div class="search-row">
@@ -89,6 +97,7 @@
         <span class="footer-links"><span>Phiên bản <span id="app-version"></span></span><a href="https://buyttphcm.com.vn/Route" target="_blank" rel="noreferrer">Nguồn dữ liệu EBMS</a></span>
       </footer>
     </main>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script type="module" src="./app.mjs"></script>
   </body>
 </html>

@@ -1,6 +1,6 @@
 # Nhắc xe buýt Sài Gòn
 
-PWA nhỏ gọn để theo dõi ETA tại một trạm xe buýt TP.HCM và hiện thông báo trình duyệt khi tuyến đã chọn sắp tới. Mặc định là tuyến **20**.
+PWA nhỏ gọn để theo dõi ETA tại một trạm xe buýt TP.HCM và hiện thông báo trình duyệt khi tuyến đã chọn sắp tới. Mặc định là tuyến **20**, có bản đồ và danh sách trạm theo chiều **Nhà Bè → Bến Thành**.
 
 ## Chạy thử
 
@@ -27,6 +27,7 @@ Kết nối repository với Cloudflare Pages, chọn framework preset **None**,
 - Nếu EBMS chặn kết nối từ Cloudflare Pages, Functions trả lỗi HTTP 502 rõ ràng; khi đó cần một backend/proxy được EBMS cho phép.
 - Nhắc nhở chỉ đáng tin khi trang/PWA đang mở và được hệ điều hành giữ hoạt động. Trình duyệt có thể tạm dừng tab nền; web push đáng tin cậy khi đã đóng ứng dụng cần một máy chủ push, không có trong phiên bản này.
 - ETA phụ thuộc dữ liệu vận hành và tình hình giao thông, nên chỉ mang tính tham khảo.
+- Bản đồ dùng nền OpenStreetMap và polyline tuyến 20 từ EBMS (route ID `42`, biến thể `84`); thứ tự trạm được ghi trong `route20-order.json`, từ Bến xe Bình Khánh đến Bến xe buýt Sài Gòn.
 
 ## Kiểm tra
 

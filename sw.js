@@ -1,5 +1,5 @@
-const CACHE_NAME = "saigon-bus-alert-v3";
-const SHELL_FILES = ["./", "./index.html", "./styles.css", "./app.mjs", "./data.mjs", "./manifest.json", "./icon.svg"];
+const CACHE_NAME = "saigon-bus-alert-v4";
+const SHELL_FILES = ["./", "./index.html", "./styles.css", "./app.mjs", "./data.mjs", "./version.mjs", "./route20-order.json", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_FILES)));

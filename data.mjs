@@ -19,6 +19,8 @@ export function flattenStops(payload) {
         name: value.Name ?? value.name ?? value.StopName ?? previous?.name ?? `Trạm ${stopId}`,
         address: [value.AddressNo, value.Street, value.Ward].filter(Boolean).join(" ") || previous?.address || "",
         routes: value.Routes ?? value.routes ?? previous?.routes ?? "",
+        lat: Number(value.Lat ?? value.lat ?? previous?.lat),
+        lng: Number(value.Lng ?? value.lng ?? previous?.lng),
       });
       return;
     }
@@ -32,6 +34,21 @@ export function includesRoute(routes, routeNumber) {
   const target = normalizeRoute(routeNumber);
   const values = Array.isArray(routes) ? routes : String(routes ?? "").split(",");
   return values.some((value) => normalizeRoute(value) === target);
+}
+
+export function orderStopsByIds(stopIds, stops) {
+  const stopsById = new Map(stops.map((stop) => [String(stop.id), stop]));
+  return stopIds.map((id) => stopsById.get(String(id))).filter(Boolean);
+}
+
+export function normalizeRoutePath(payload) {
+  if (!Array.isArray(payload?.lat) || !Array.isArray(payload?.lng) || payload.lat.length !== payload.lng.length) {
+    return [];
+  }
+  const points = payload.lat.map((lat, index) => [Number(lat), Number(payload.lng[index])]);
+  return points.length > 1 && points.every(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng))
+    ? points
+    : [];
 }
 
 export function flattenArrivals(payload, routeNumber) {

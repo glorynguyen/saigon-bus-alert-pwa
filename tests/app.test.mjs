@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { flattenArrivals, flattenStops, includesRoute, normalizeRoute } from "../data.mjs";
+import { flattenArrivals, flattenStops, includesRoute, normalizeRoute, normalizeRoutePath, orderStopsByIds } from "../data.mjs";
 import { isNewerVersion } from "../version.mjs";
 
 test("release version comparison detects newer SemVer without treating downgrades as updates", () => {
@@ -16,13 +16,32 @@ test("route matching normalizes whitespace and leading zeroes but avoids partial
   assert.equal(includesRoute("120, 201", "20"), false);
 });
 
+test("route stop ordering follows the itinerary instead of alphabetical names", () => {
+  const ordered = orderStopsByIds([2, 1], [
+    { id: "1", name: "A Bến" },
+    { id: "2", name: "Z Trạm" },
+  ]);
+  assert.deepEqual(ordered.map((stop) => stop.id), ["2", "1"]);
+});
+
+test("route geometry is paired and invalid coordinates are rejected", () => {
+  assert.deepEqual(normalizeRoutePath({ lat: [10.7, "10.8"], lng: [106.6, "106.7"] }), [
+    [10.7, 106.6],
+    [10.8, 106.7],
+  ]);
+  assert.deepEqual(normalizeRoutePath({ lat: [10.7], lng: [] }), []);
+  assert.deepEqual(normalizeRoutePath({ lat: [Number.NaN, 10.8], lng: [106.6, 106.7] }), []);
+});
+
 test("stop response shapes are flattened and deduplicated by stop id", () => {
   const stops = flattenStops({
-    iBus_Stops: [{ StopId: 7, Name: "Trạm A", Routes: "20, 88", Street: "Đường A" }],
+    iBus_Stops: [{ StopId: 7, Name: "Trạm A", Routes: "20, 88", Street: "Đường A", Lat: 10.7, Lng: 106.7 }],
     another: [{ stopId: 7, name: "Trạm A mới" }, { StopId: 9, Name: "Trạm B" }],
   });
   assert.deepEqual(stops.map(({ id }) => id), ["7", "9"]);
   assert.equal(stops[0].address, "Đường A");
+  assert.equal(stops[0].lat, 10.7);
+  assert.equal(stops[0].lng, 106.7);
 });
 
 test("arrival response is filtered by route and sorted by seconds remaining", () => {
