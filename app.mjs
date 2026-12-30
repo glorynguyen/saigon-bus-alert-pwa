@@ -1,8 +1,9 @@
-import { flattenArrivals, flattenStops, includesRoute, normalizeRoutePath, orderStopsByIds } from "./data.mjs";
+import { flattenArrivals, flattenStops, includesRoute, normalizeFavoriteStops, normalizeRoutePath, orderStopsByIds, toggleFavoriteStop } from "./data.mjs";
 import { isNewerVersion } from "./version.mjs";
 const POLL_INTERVAL_MS = 45_000;
 const ALERT_DEDUPE_MS = 10 * 60_000;
 const ALERTS_KEY = "saigon-bus-alert-alerted";
+const FAVORITES_KEY = "saigon-bus-alert-favorite-stops";
 const UPDATE_CHECK_INTERVAL_MS = 60_000;
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 
@@ -29,6 +30,7 @@ const updateMessage = $("#update-message");
 const updateButton = $("#update-button");
 const route20Status = $("#route20-status");
 const route20StopList = $("#route20-stops");
+const favoriteStopList = $("#favorite-stops");
 const routeMapElement = $("#route-map");
 
 let selectedStop = null;
@@ -37,6 +39,8 @@ let latestArrivals = [];
 let latestVersion = null;
 let stopsCatalog = null;
 let route20Stops = [];
+let currentSearchStops = [];
+let favoriteStops = readFavoriteStops();
 let route20Map = null;
 const alertedVehicles = readAlertHistory();
 
@@ -57,6 +61,57 @@ async function checkForUpdate() {
   }
 }
 
+function readFavoriteStops() {
+  try { return normalizeFavoriteStops(JSON.parse(localStorage.getItem(FAVORITES_KEY) || "[]")); }
+  catch { return []; }
+}
+function saveFavoriteStops() {
+  try { localStorage.setItem(FAVORITES_KEY, JSON.stringify(favoriteStops)); }
+  catch (error) { console.warn("Không lưu được trạm yêu thích:", error); }
+}
+function isFavoriteStop(stop) { return favoriteStops.some(item => item.id === String(stop.id)); }
+function createFavoriteButton(stop) {
+  const button = document.createElement("button"), favorite = isFavoriteStop(stop);
+  button.type = "button"; button.className = "favorite-toggle";
+  button.textContent = favorite ? "★" : "☆";
+  button.setAttribute("aria-label", favorite ? "Bỏ yêu thích " + stop.name : "Thêm " + stop.name + " vào yêu thích");
+  button.setAttribute("aria-pressed", String(favorite));
+  button.title = favorite ? "Bỏ yêu thích" : "Thêm vào yêu thích";
+  button.addEventListener("click", event => {
+    event.stopPropagation();
+    favoriteStops = toggleFavoriteStop(favoriteStops, {...stop, routeNumber: stop.routeNumber || routeInput.value.trim()});
+    saveFavoriteStops(); renderFavoriteStops();
+    if (currentSearchStops.length) renderStopOptions(currentSearchStops);
+    renderRoute20StopList();
+  });
+  return button;
+}
+function renderFavoriteStops() {
+  favoriteStopList.replaceChildren();
+  if (!favoriteStops.length) {
+    const empty = document.createElement("p"); empty.className = "favorite-empty";
+    empty.textContent = "Chưa có trạm yêu thích. Chạm ☆ bên cạnh một trạm để lưu lại.";
+    favoriteStopList.append(empty); return;
+  }
+  for (const stop of favoriteStops) {
+    const row = document.createElement("div"); row.className = "favorite-stop-row";
+    const select = document.createElement("button"); select.type = "button"; select.className = "favorite-stop";
+    const details = document.createElement("span"), name = document.createElement("strong"), meta = document.createElement("small");
+    name.textContent = stop.name;
+    meta.textContent = [stop.routeNumber ? "Tuyến " + stop.routeNumber : "", stop.address || "Mã trạm " + stop.id].filter(Boolean).join(" · ");
+    details.append(name, meta);
+    const arrow = document.createElement("span"); arrow.className = "arrow"; arrow.textContent = "›";
+    select.append(details, arrow); select.addEventListener("click", () => selectStop(stop));
+    row.append(select, createFavoriteButton(stop)); favoriteStopList.append(row);
+  }
+}
+function renderRoute20StopList() {
+  for (const stop of route20Stops) {
+    const row = [...route20StopList.children].find(item => item.dataset.stopId === String(stop.id));
+    const old = row?.querySelector(".favorite-toggle");
+    if (old) old.replaceWith(createFavoriteButton(stop));
+  }
+}
 function readAlertHistory() {
   try {
     const saved = JSON.parse(localStorage.getItem(ALERTS_KEY) || "{}");
@@ -159,6 +214,7 @@ function stopMonitoring() {
 function selectStop(stop) {
   selectedStop = stop;
   if (stop.routeNumber) routeInput.value = stop.routeNumber;
+  if (stop.routeNumber) routeInput.value = stop.routeNumber;
   selectedStopLabel.textContent = `${stop.name}${stop.address ? ` · ${stop.address}` : ""} (mã trạm ${stop.id})`;
   monitorButton.disabled = false;
   document.querySelectorAll(".stop-option, .route-stop").forEach((button) => {
@@ -169,17 +225,20 @@ function selectStop(stop) {
 }
 
 function renderStopOptions(stops) {
+  currentSearchStops = stops;
   stopResults.replaceChildren();
   if (stops.length === 0) {
     stopResults.innerHTML = '<p class="empty-arrivals">Không tìm thấy trạm có tuyến này trong danh sách.</p>';
     return;
   }
   for (const stop of stops.slice(0, 30)) {
+    const row = document.createElement("div");
+    row.className = "stop-option-row";
     const button = document.createElement("button");
     button.type = "button";
     button.className = "stop-option";
     button.dataset.stopId = stop.id;
-    button.setAttribute("aria-pressed", "false");
+    button.setAttribute("aria-pressed", String(selectedStop?.id === stop.id));
     const text = document.createElement("span");
     const name = document.createElement("strong");
     name.textContent = stop.name;
@@ -192,7 +251,8 @@ function renderStopOptions(stops) {
     text.append(name, address);
     button.append(text, arrow);
     button.addEventListener("click", () => selectStop(stop));
-    stopResults.append(button);
+    row.append(button, createFavoriteButton(stop));
+    stopResults.append(row);
   }
 }
 
@@ -242,12 +302,25 @@ function renderRoute20Stops(stops, routePath) {
     routeMapElement.textContent = "Không tải được thư viện bản đồ. Bạn vẫn có thể chọn trạm theo danh sách.";
   }
 
-  stops.forEach((stop, index) => {
+  renderFavoriteStops();
+  renderRoute20StopList();
+  route20Status.textContent = routePath.length > 1
+    ? `${stops.length} trạm · chiều Nhà Bè đến Bến Thành`
+    : `${stops.length} trạm · đường nối theo thứ tự trạm`;
+  requestAnimationFrame(() => route20Map?.invalidateSize());
+}
+
+function renderRoute20StopList() {
+  route20StopList.replaceChildren();
+  route20Stops.forEach((stop, index) => {
+    const row = document.createElement("div");
+    row.className = "route-stop-row";
+    row.dataset.stopId = stop.id;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "route-stop";
     button.dataset.stopId = stop.id;
-    button.setAttribute("aria-pressed", "false");
+    button.setAttribute("aria-pressed", String(selectedStop?.id === stop.id));
     const number = document.createElement("span");
     number.className = "route-stop-number";
     number.textContent = String(index + 1);
@@ -264,12 +337,9 @@ function renderRoute20Stops(stops, routePath) {
         route20Map.panTo([stop.lat, stop.lng]);
       }
     });
-    route20StopList.append(button);
+    row.append(button, createFavoriteButton(stop));
+    route20StopList.append(row);
   });
-  route20Status.textContent = routePath.length > 1
-    ? `${stops.length} trạm · chiều Nhà Bè đến Bến Thành`
-    : `${stops.length} trạm · đường nối theo thứ tự trạm`;
-  requestAnimationFrame(() => route20Map?.invalidateSize());
 }
 
 async function loadRoute20Stops() {
@@ -373,6 +443,7 @@ if ("Notification" in window && Notification.permission === "granted") {
   notifyButton.textContent = "Thông báo đã được cho phép";
 }
 
+renderFavoriteStops();
 loadRoute20Stops();
 checkForUpdate();
 setInterval(() => {

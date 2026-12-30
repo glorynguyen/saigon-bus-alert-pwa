@@ -1,3 +1,23 @@
+export function normalizeFavoriteStops(stops) {
+  if (!Array.isArray(stops)) return [];
+  const unique = new Map();
+  for (const stop of stops) {
+    if (!stop || stop.id === undefined || stop.id === null || !String(stop.name ?? "").trim()) continue;
+    const id = String(stop.id);
+    if (unique.has(id)) continue;
+    unique.set(id, { id, name: String(stop.name).trim(), address: String(stop.address ?? ""),
+      routeNumber: String(stop.routeNumber ?? ""), routes: stop.routes ?? "",
+      lat: stop.lat == null || !Number.isFinite(Number(stop.lat)) ? null : Number(stop.lat),
+      lng: stop.lng == null || !Number.isFinite(Number(stop.lng)) ? null : Number(stop.lng) });
+  }
+  return [...unique.values()];
+}
+export function toggleFavoriteStop(favorites, stop) {
+  if (!stop || stop.id === undefined || stop.id === null) return normalizeFavoriteStops(favorites);
+  const id = String(stop.id), current = normalizeFavoriteStops(favorites);
+  return current.some(item => item.id === id) ? current.filter(item => item.id !== id)
+    : normalizeFavoriteStops([...current, stop]);
+}
 export function normalizeRoute(value) {
   return String(value ?? "").trim().replace(/^0+(?=\d)/, "").toLocaleLowerCase("vi");
 }
