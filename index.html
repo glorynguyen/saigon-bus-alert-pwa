@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b6b50">
+    <meta name="description" content="Theo dõi ETA xe buýt TP.HCM và nhận thông báo khi xe sắp tới trạm.">
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" href="./icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./styles.css">
+    <title>Nhắc xe buýt Sài Gòn</title>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="hero">
+        <div class="brand-mark" aria-hidden="true">20</div>
+        <div>
+          <p class="eyebrow">TP. HỒ CHÍ MINH</p>
+          <h1>Nhắc xe buýt</h1>
+          <p class="subtitle">Biết khi nào xe sắp đến trạm của bạn.</p>
+        </div>
+      </header>
+
+      <section class="card setup-card" aria-labelledby="setup-title">
+        <div class="section-heading">
+          <span class="step">01</span>
+          <div>
+            <h2 id="setup-title">Chọn trạm cần theo dõi</h2>
+            <p>Tìm các trạm có phục vụ tuyến bạn đi.</p>
+          </div>
+        </div>
+        <form id="search-form">
+          <label for="route-number">Số tuyến</label>
+          <div class="search-row">
+            <span class="route-prefix">Tuyến</span>
+            <input id="route-number" name="route" value="20" required maxlength="8" autocomplete="off">
+            <button class="button button-primary" type="submit">Tìm trạm</button>
+          </div>
+        </form>
+        <p id="search-status" class="status" role="status" aria-live="polite"></p>
+        <div id="stop-results" class="stop-results" aria-live="polite"></div>
+      </section>
+
+      <section class="card monitor-card" aria-labelledby="monitor-title">
+        <div class="section-heading">
+          <span class="step">02</span>
+          <div>
+            <h2 id="monitor-title">Nhận nhắc nhở</h2>
+            <p id="selected-stop">Chọn một trạm ở phía trên để bắt đầu.</p>
+          </div>
+        </div>
+        <div class="settings-row">
+          <label for="reminder-minutes">Nhắc trước</label>
+          <div class="select-wrap">
+            <select id="reminder-minutes">
+              <option value="2">2 phút</option>
+              <option value="3" selected>3 phút</option>
+              <option value="5">5 phút</option>
+              <option value="10">10 phút</option>
+            </select>
+          </div>
+        </div>
+        <div class="action-row">
+          <button id="notify-button" class="button button-secondary" type="button">Cho phép thông báo</button>
+          <button id="monitor-button" class="button button-primary" type="button" disabled>Bắt đầu theo dõi</button>
+        </div>
+        <div id="monitor-status" class="monitor-status" role="status" aria-live="polite">
+          <span class="status-dot"></span>
+          <span>Chưa theo dõi trạm nào</span>
+        </div>
+        <div id="arrivals" class="arrivals" aria-live="polite"></div>
+      </section>
+
+      <aside class="note">
+        <span aria-hidden="true">ⓘ</span>
+        <p>Ứng dụng lấy ETA từ hệ thống EBMS. Để nhắc đúng giờ, hãy giữ PWA đang mở; trình duyệt có thể tạm dừng theo dõi khi chạy nền. Cần cho phép thông báo và kết nối mạng.</p>
+      </aside>
+      <footer>
+        <span>ETA tham khảo, có thể thay đổi theo giao thông.</span>
+        <a href="https://buyttphcm.com.vn/Route" target="_blank" rel="noreferrer">Nguồn dữ liệu EBMS</a>
+      </footer>
+    </main>
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>

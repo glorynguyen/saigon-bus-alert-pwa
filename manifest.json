@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "Nhắc xe buýt Sài Gòn",
+  "short_name": "Nhắc xe buýt",
+  "description": "Theo dõi ETA và nhận nhắc nhở khi xe buýt TP.HCM sắp tới trạm.",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f3f7f4",
+  "theme_color": "#0b6b50",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
