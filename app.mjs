@@ -1,15 +1,13 @@
 import { flattenArrivals, flattenStops, includesRoute } from "./data.mjs";
-
-const API_BASE = "https://apicms.ebms.vn";
-const STOP_BOUNDS = { minLng: 106.0, minLat: 10.3, maxLng: 107.65, maxLat: 11.6 };
 const POLL_INTERVAL_MS = 45_000;
 const ALERT_DEDUPE_MS = 10 * 60_000;
 const ALERTS_KEY = "saigon-bus-alert-alerted";
 
 async function fetchJson(url) {
   const response = await fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" });
-  if (!response.ok) throw new Error(`API trả về HTTP ${response.status}`);
-  return response.json();
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `API trả về HTTP ${response.status}`);
+  return data;
 }
 
 const $ = (selector) => document.querySelector(selector);
@@ -98,7 +96,7 @@ function sendArrivalAlerts(arrivals) {
 async function pollArrivals() {
   if (!selectedStop) return;
   try {
-    const payload = await fetchJson(`${API_BASE}/prediction/predictbystopid/${encodeURIComponent(selectedStop.id)}`);
+    const payload = await fetchJson(`/api/eta?stopId=${encodeURIComponent(selectedStop.id)}`);
     latestArrivals = flattenArrivals(payload, routeInput.value);
     renderArrivals(latestArrivals);
     sendArrivalAlerts(latestArrivals);
@@ -175,9 +173,7 @@ searchForm.addEventListener("submit", async (event) => {
   searchStatus.textContent = "Đang tìm trạm tuyến…";
   monitorButton.disabled = true;
   try {
-    const { minLng, minLat, maxLng, maxLat } = STOP_BOUNDS;
-    const url = `${API_BASE}/businfo/getstopsinbounds/${minLng}/${minLat}/${maxLng}/${maxLat}`;
-    const stops = flattenStops(await fetchJson(url))
+    const stops = flattenStops(await fetchJson("/api/stops"))
       .filter((stop) => includesRoute(stop.routes, routeNumber))
       .sort((a, b) => a.name.localeCompare(b.name, "vi"));
     renderStopOptions(stops);
