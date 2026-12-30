@@ -1,7 +1,7 @@
 const EBMS_BASE_URL = "https://apicms.ebms.vn";
 
 const responseHeaders = {
-  "Cache-Control": "public, max-age=20",
+  "Cache-Control": "no-store",
   "Content-Type": "application/json; charset=utf-8",
 };
 
@@ -23,7 +23,16 @@ export async function proxyEbms(path, cacheSeconds = 20) {
       );
     }
 
-    return new Response(upstream.body, {
+    const body = await upstream.text();
+    // Trang chặn của WAF thường là HTML với HTTP 200.
+    if (!/^\s*[\[{]/.test(body)) {
+      return Response.json(
+        { error: "EBMS trả về dữ liệu không phải JSON (có thể đang chặn kết nối)." },
+        { status: 502, headers: responseHeaders },
+      );
+    }
+
+    return new Response(body, {
       headers: {
         ...responseHeaders,
         "Cache-Control": `public, max-age=${cacheSeconds}`,

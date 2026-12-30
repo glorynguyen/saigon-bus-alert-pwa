@@ -1,4 +1,4 @@
-import { flattenArrivals, flattenStops, includesRoute, normalizeFavoriteStops, normalizeRoutePath, orderStopsByIds, toggleFavoriteStop } from "./data.mjs";
+import { fetchJson, flattenArrivals, flattenStops, includesRoute, normalizeFavoriteStops, normalizeRoutePath, orderStopsByIds, toggleFavoriteStop } from "./data.mjs";
 import { isNewerVersion } from "./version.mjs";
 const POLL_INTERVAL_MS = 45_000;
 const ALERT_DEDUPE_MS = 10 * 60_000;
@@ -6,13 +6,6 @@ const ALERTS_KEY = "saigon-bus-alert-alerted";
 const FAVORITES_KEY = "saigon-bus-alert-favorite-stops";
 const UPDATE_CHECK_INTERVAL_MS = 60_000;
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
-
-async function fetchJson(url) {
-  const response = await fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || `API trả về HTTP ${response.status}`);
-  return data;
-}
 
 const $ = (selector) => document.querySelector(selector);
 const searchForm = $("#search-form");
@@ -34,6 +27,8 @@ const favoriteStopList = $("#favorite-stops");
 const routeMapElement = $("#route-map");
 
 let selectedStop = null;
+let selectedRoute = "";
+let monitorSession = 0;
 let pollTimer = null;
 let latestArrivals = [];
 let latestVersion = null;
@@ -105,13 +100,6 @@ function renderFavoriteStops() {
     row.append(select, createFavoriteButton(stop)); favoriteStopList.append(row);
   }
 }
-function renderRoute20StopList() {
-  for (const stop of route20Stops) {
-    const row = [...route20StopList.children].find(item => item.dataset.stopId === String(stop.id));
-    const old = row?.querySelector(".favorite-toggle");
-    if (old) old.replaceWith(createFavoriteButton(stop));
-  }
-}
 function readAlertHistory() {
   try {
     const saved = JSON.parse(localStorage.getItem(ALERTS_KEY) || "{}");
@@ -122,7 +110,8 @@ function readAlertHistory() {
 }
 
 function saveAlertHistory() {
-  localStorage.setItem(ALERTS_KEY, JSON.stringify(alertedVehicles));
+  try { localStorage.setItem(ALERTS_KEY, JSON.stringify(alertedVehicles)); }
+  catch (error) { console.warn("Không lưu được lịch sử nhắc:", error); }
 }
 
 function setMonitorMessage(message, active = false) {
@@ -158,43 +147,70 @@ function renderArrivals(arrivals) {
   }
 }
 
-function sendArrivalAlerts(arrivals) {
-  if (!("Notification" in window) || Notification.permission !== "granted") return;
+async function showNotification(title, options) {
+  // Chrome trên Android chỉ cho phép thông báo qua service worker.
+  const registration = await navigator.serviceWorker?.getRegistration();
+  if (registration?.active) await registration.showNotification(title, options);
+  else new Notification(title, options);
+}
+
+async function sendArrivalAlerts(arrivals, stop) {
+  if (!stop || !("Notification" in window) || Notification.permission !== "granted") return;
   const thresholdSeconds = Number(reminderMinutes.value) * 60;
   const now = Date.now();
   for (const arrival of arrivals) {
     if (arrival.seconds > thresholdSeconds) continue;
     const identity = arrival.vehicle || `${arrival.route}:${arrival.destination}`;
-    const key = `${selectedStop.id}:${identity}`;
+    const key = `${stop.id}:${identity}`;
     if (now - (alertedVehicles[key] ?? 0) < ALERT_DEDUPE_MS) continue;
     alertedVehicles[key] = now;
-    new Notification(`Xe tuyến ${arrival.route} sắp tới`, {
-      body: `${arrival.vehicle ? `Xe ${arrival.vehicle} · ` : ""}${selectedStop.name} · còn khoảng ${formatMinutes(arrival.seconds)}.`,
-      icon: "./icon.svg",
-      tag: key,
-      renotify: false,
-    });
+    try {
+      await showNotification(`Xe tuyến ${arrival.route} sắp tới`, {
+        body: `${arrival.vehicle ? `Xe ${arrival.vehicle} · ` : ""}${stop.name} · còn khoảng ${formatMinutes(arrival.seconds)}.`,
+        icon: "./icon.svg",
+        tag: key,
+        renotify: false,
+      });
+    } catch (error) {
+      delete alertedVehicles[key];
+      throw error;
+    }
   }
   saveAlertHistory();
 }
 
 async function pollArrivals() {
   if (!selectedStop) return;
+  const session = monitorSession;
+  const stop = selectedStop;
   try {
-    const payload = await fetchJson(`/api/eta?stopId=${encodeURIComponent(selectedStop.id)}`);
-    latestArrivals = flattenArrivals(payload, routeInput.value);
+    const payload = await fetchJson(`/api/eta?stopId=${encodeURIComponent(stop.id)}`);
+    if (session !== monitorSession) return;
+    latestArrivals = flattenArrivals(payload, selectedRoute);
     renderArrivals(latestArrivals);
-    sendArrivalAlerts(latestArrivals);
-    const checkedAt = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date());
-    setMonitorMessage(`Đang theo dõi · cập nhật lúc ${checkedAt}`, true);
   } catch (error) {
-    setMonitorMessage(`Không lấy được ETA: ${error.message}`);
+    if (session !== monitorSession) return;
+    latestArrivals = [];
+    arrivalsContainer.replaceChildren();
+    setMonitorMessage(`Không lấy được ETA: ${error.message}. Sẽ thử lại.`);
+    return;
+  }
+  const checkedAt = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date());
+  const status = `Đang theo dõi · cập nhật lúc ${checkedAt}`;
+  setMonitorMessage(status, true);
+  try {
+    await sendArrivalAlerts(latestArrivals, stop);
+  } catch (error) {
+    console.warn("Không gửi được thông báo:", error);
+    if (session === monitorSession) setMonitorMessage(`${status} · Không gửi được thông báo: ${error.message}`, true);
   }
 }
 
 function startMonitoring() {
   if (!selectedStop) return;
   if (pollTimer) clearInterval(pollTimer);
+  monitorSession += 1;
+  setMonitorMessage("Đang tải ETA…", true);
   pollArrivals();
   pollTimer = setInterval(() => {
     if (document.visibilityState === "visible") pollArrivals();
@@ -206,6 +222,8 @@ function startMonitoring() {
 function stopMonitoring() {
   if (pollTimer) clearInterval(pollTimer);
   pollTimer = null;
+  monitorSession += 1;
+  latestArrivals = [];
   monitorButton.textContent = "Bắt đầu theo dõi";
   monitorButton.dataset.running = "false";
   setMonitorMessage("Đã dừng theo dõi");
@@ -213,15 +231,17 @@ function stopMonitoring() {
 
 function selectStop(stop) {
   selectedStop = stop;
-  if (stop.routeNumber) routeInput.value = stop.routeNumber;
+  selectedRoute = String(stop.routeNumber || routeInput.value).trim();
   if (stop.routeNumber) routeInput.value = stop.routeNumber;
   selectedStopLabel.textContent = `${stop.name}${stop.address ? ` · ${stop.address}` : ""} (mã trạm ${stop.id})`;
   monitorButton.disabled = false;
   document.querySelectorAll(".stop-option, .route-stop").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.stopId === stop.id));
   });
+  latestArrivals = [];
   arrivalsContainer.replaceChildren();
-  setMonitorMessage("Đã chọn trạm · sẵn sàng theo dõi");
+  if (monitorButton.dataset.running === "true") startMonitoring();
+  else setMonitorMessage("Đã chọn trạm · sẵn sàng theo dõi");
 }
 
 function renderStopOptions(stops) {
@@ -342,16 +362,22 @@ function renderRoute20StopList() {
   });
 }
 
+async function loadStopsCatalog() {
+  if (stopsCatalog) return stopsCatalog;
+  const stops = flattenStops(await fetchJson("/api/stops"));
+  if (stops.length === 0) throw new Error("Danh sách trạm đang trống");
+  stopsCatalog = stops;
+  return stops;
+}
+
 async function loadRoute20Stops() {
   try {
-    const [order, payload] = await Promise.all([
+    const [order, catalog] = await Promise.all([
       fetchJson("./route20-order.json"),
-      fetchJson("/api/stops"),
+      loadStopsCatalog(),
     ]);
-    stopsCatalog = flattenStops(payload);
-    const ordered = orderStopsByIds(order, stopsCatalog);
+    const ordered = orderStopsByIds(order, catalog).map((stop) => ({ ...stop, routeNumber: "20" }));
     if (ordered.length === 0) throw new Error("Không tìm thấy trạm tuyến 20.");
-    ordered.forEach((stop) => { stop.routeNumber = "20"; });
     let routePath = [];
     try {
       routePath = normalizeRoutePath(await fetchJson("/api/route20-path"));
@@ -374,17 +400,17 @@ searchForm.addEventListener("submit", async (event) => {
   if (!routeNumber) return;
   stopResults.replaceChildren();
   searchStatus.textContent = "Đang tìm trạm tuyến…";
-  monitorButton.disabled = true;
   try {
-    stopsCatalog ??= flattenStops(await fetchJson("/api/stops"));
+    const catalog = await loadStopsCatalog();
     const order = routeNumber === "20"
       ? new Map(route20Stops.map((stop, index) => [stop.id, index]))
       : null;
-    const stops = stopsCatalog
+    const stops = catalog
       .filter((stop) => includesRoute(stop.routes, routeNumber))
       .sort((a, b) => order
         ? (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.id) ?? Number.MAX_SAFE_INTEGER)
-        : a.name.localeCompare(b.name, "vi"));
+        : a.name.localeCompare(b.name, "vi"))
+      .map((stop) => ({ ...stop, routeNumber }));
     renderStopOptions(stops);
     searchStatus.textContent = `Tìm thấy ${stops.length} trạm có tuyến ${routeNumber}.`;
   } catch (error) {
@@ -406,7 +432,8 @@ notifyButton.addEventListener("click", async () => {
   if (permission === "granted") {
     notifyButton.textContent = "Đã cho phép thông báo";
     setMonitorMessage("Thông báo đã bật");
-    if (latestArrivals.length) sendArrivalAlerts(latestArrivals);
+    try { await sendArrivalAlerts(latestArrivals, selectedStop); }
+    catch (error) { setMonitorMessage(`Không gửi được thông báo: ${error.message}`); }
   } else {
     setMonitorMessage("Bạn chưa cho phép thông báo trong trình duyệt.");
   }
