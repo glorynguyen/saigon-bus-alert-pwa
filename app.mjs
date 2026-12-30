@@ -80,7 +80,9 @@ function createFavoriteButton(stop) {
   button.addEventListener("click", event => {
     event.stopPropagation();
     favoriteStops = toggleFavoriteStop(favoriteStops, {...stop, routeNumber: stop.routeNumber || routeInput.value.trim()});
-    saveFavoriteStops(); renderFavoriteStops(); renderStopOptions(currentSearchStops); renderRoute20StopList();
+    saveFavoriteStops(); renderFavoriteStops();
+    if (currentSearchStops.length) renderStopOptions(currentSearchStops);
+    renderRoute20StopList();
   });
   return button;
 }
