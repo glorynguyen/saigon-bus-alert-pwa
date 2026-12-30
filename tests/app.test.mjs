@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { flattenArrivals, flattenStops, includesRoute, normalizeRoute } from "../data.mjs";
+import { isNewerVersion } from "../version.mjs";
+
+test("release version comparison detects newer SemVer without treating downgrades as updates", () => {
+  assert.equal(isNewerVersion("1.1.0", "1.2.0"), true);
+  assert.equal(isNewerVersion("1.1.0", "1.1.0"), false);
+  assert.equal(isNewerVersion("1.1.0", "1.0.9"), false);
+  assert.equal(isNewerVersion("1.1.0", "latest"), false);
+});
 
 test("route matching normalizes whitespace and leading zeroes but avoids partial matches", () => {
   assert.equal(normalizeRoute(" 020 "), "20");

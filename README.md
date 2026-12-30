@@ -12,6 +12,10 @@ python3 -m http.server 8000
 
 Sau đó mở `http://localhost:8000`. Chọn tuyến, tìm trạm, cho phép thông báo, chọn thời gian nhắc trước và bắt đầu theo dõi. Ứng dụng kiểm tra ETA mỗi 45 giây và tránh gửi lặp thông báo cho cùng xe trong 10 phút.
 
+## Phiên bản và cập nhật trong app
+
+Phiên bản SemVer hiện tại nằm ở `version.json` và thẻ `app-version` trong `index.html`; tăng phiên bản ở cả hai nơi cho mỗi bản phát hành. Ứng dụng kiểm tra `version.json` khi mở app, khi quay lại app và mỗi phút khi app đang mở. Khi phát hiện phiên bản mới hơn, app hiện nút cập nhật; thao tác này tải lại app và đăng ký service worker mới.
+
 ## Triển khai trên Cloudflare Pages
 
 Kết nối repository với Cloudflare Pages, chọn framework preset **None**, để build command trống và thư mục output là `/`. Cloudflare tự triển khai các hàm trong `functions/` cùng trang tĩnh; các hàm này chuyển tiếp request tới EBMS cùng origin để tránh lỗi CORS trên trình duyệt.

@@ -1,4 +1,4 @@
-const CACHE_NAME = "saigon-bus-alert-v2";
+const CACHE_NAME = "saigon-bus-alert-v3";
 const SHELL_FILES = ["./", "./index.html", "./styles.css", "./app.mjs", "./data.mjs", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -18,7 +18,8 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
-  if (new URL(request.url).pathname.includes("/api/")) {
+  const pathname = new URL(request.url).pathname;
+  if (pathname.includes("/api/") || pathname.endsWith("/version.json")) {
     event.respondWith(fetch(request));
     return;
   }

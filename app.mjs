@@ -1,7 +1,10 @@
 import { flattenArrivals, flattenStops, includesRoute } from "./data.mjs";
+import { isNewerVersion } from "./version.mjs";
 const POLL_INTERVAL_MS = 45_000;
 const ALERT_DEDUPE_MS = 10 * 60_000;
 const ALERTS_KEY = "saigon-bus-alert-alerted";
+const UPDATE_CHECK_INTERVAL_MS = 60_000;
+const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 
 async function fetchJson(url) {
   const response = await fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" });
@@ -21,11 +24,32 @@ const monitorStatus = $("#monitor-status");
 const arrivalsContainer = $("#arrivals");
 const notifyButton = $("#notify-button");
 const reminderMinutes = $("#reminder-minutes");
+const updateBanner = $("#update-banner");
+const updateMessage = $("#update-message");
+const updateButton = $("#update-button");
 
 let selectedStop = null;
 let pollTimer = null;
 let latestArrivals = [];
+let latestVersion = null;
 const alertedVehicles = readAlertHistory();
+
+$("#app-version").textContent = `v${APP_VERSION}`;
+
+async function checkForUpdate() {
+  try {
+    const response = await fetch(`./version.json?check=${Date.now()}`, { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const release = await response.json();
+    if (isNewerVersion(APP_VERSION, release.version)) {
+      latestVersion = release.version;
+      updateMessage.textContent = `Phiên bản v${latestVersion} đã sẵn sàng. Cập nhật sẽ tải lại ứng dụng.`;
+      updateBanner.hidden = false;
+    }
+  } catch (error) {
+    console.warn("Không kiểm tra được phiên bản mới:", error);
+  }
+}
 
 function readAlertHistory() {
   try {
@@ -204,7 +228,24 @@ notifyButton.addEventListener("click", async () => {
 });
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && pollTimer) pollArrivals();
+  if (document.visibilityState === "visible") {
+    checkForUpdate();
+    if (pollTimer) pollArrivals();
+  }
+});
+
+updateButton.addEventListener("click", async () => {
+  if (!latestVersion) return;
+  updateButton.disabled = true;
+  updateButton.textContent = "Đang cập nhật…";
+  if (pollTimer) clearInterval(pollTimer);
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    await registration?.update();
+  } catch (error) {
+    console.warn("Không kiểm tra được service worker mới:", error);
+  }
+  location.reload();
 });
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
@@ -216,3 +257,8 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
 if ("Notification" in window && Notification.permission === "granted") {
   notifyButton.textContent = "Thông báo đã được cho phép";
 }
+
+checkForUpdate();
+setInterval(() => {
+  if (document.visibilityState === "visible") checkForUpdate();
+}, UPDATE_CHECK_INTERVAL_MS);
