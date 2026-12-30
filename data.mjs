@@ -7,8 +7,8 @@ export function normalizeFavoriteStops(stops) {
     if (unique.has(id)) continue;
     unique.set(id, { id, name: String(stop.name).trim(), address: String(stop.address ?? ""),
       routeNumber: String(stop.routeNumber ?? ""), routes: stop.routes ?? "",
-      lat: Number.isFinite(Number(stop.lat)) ? Number(stop.lat) : null,
-      lng: Number.isFinite(Number(stop.lng)) ? Number(stop.lng) : null });
+      lat: stop.lat == null || !Number.isFinite(Number(stop.lat)) ? null : Number(stop.lat),
+      lng: stop.lng == null || !Number.isFinite(Number(stop.lng)) ? null : Number(stop.lng) });
   }
   return [...unique.values()];
 }
