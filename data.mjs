@@ -1,3 +1,23 @@
+export async function fetchJson(url, { fetchImpl = fetch, timeoutMs = 15_000 } = {}) {
+  let response, text;
+  try {
+    response = await fetchImpl(url, { headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
+    text = await response.text();
+  } catch (error) {
+    const message = error.name === "TimeoutError" ? "Máy chủ phản hồi quá lâu" : "Không kết nối được, hãy kiểm tra mạng";
+    throw new Error(message, { cause: error });
+  }
+  const httpError = `Máy chủ trả về HTTP ${response.status}`;
+  const invalid = "Máy chủ trả về dữ liệu không hợp lệ";
+  let data;
+  try { data = JSON.parse(text); }
+  catch (error) { throw new Error(response.ok ? invalid : httpError, { cause: error }); }
+  if (data?.error) throw new Error(String(data.error).replace(/\.$/, ""));
+  if (!response.ok) throw new Error(httpError);
+  if (!data || typeof data !== "object") throw new Error(invalid);
+  return data;
+}
+
 export function normalizeFavoriteStops(stops) {
   if (!Array.isArray(stops)) return [];
   const unique = new Map();
