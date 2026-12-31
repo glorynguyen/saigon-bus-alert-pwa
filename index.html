@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0b6b50">
     <meta name="description" content="Theo dõi ETA xe buýt TP.HCM và nhận thông báo khi xe sắp tới trạm.">
-    <meta name="app-version" content="1.4.0">
+    <meta name="app-version" content="1.5.0">
     <link rel="manifest" href="./manifest.json">
     <link rel="icon" href="./icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -36,19 +36,20 @@
           <span class="step">01</span>
           <div>
             <h2 id="setup-title">Chọn trạm cần theo dõi</h2>
-            <p>Tuyến 20 theo chiều Nhà Bè đến Bến Thành.</p>
+            <p>Tuyến 20, cả chiều đi và chiều về.</p>
           </div>
         </div>
         <div class="route-summary">
-          <strong>Tuyến 20 <span>Nhà Bè → Bến Thành</span></strong>
+          <strong>Tuyến 20 <span id="direction-label">Nhà Bè → Bến Thành</span></strong>
           <span id="route20-status" role="status">Đang tải lộ trình…</span>
         </div>
+        <button id="direction-button" class="button button-secondary" type="button">⇄ Đổi chiều</button>
         <section class="favorites-section" aria-labelledby="favorites-title">
           <div class="favorites-heading"><h3 id="favorites-title">★ Trạm yêu thích</h3><span>Chọn nhanh trạm đã lưu</span></div>
           <div id="favorite-stops" class="favorite-stops" aria-live="polite"></div>
         </section>
         <div id="route-map" class="route-map" role="application" aria-label="Bản đồ trạm tuyến 20"></div>
-        <div id="route20-stops" class="route-stop-list" aria-label="Các trạm theo thứ tự Nhà Bè đến Bến Thành"></div>
+        <div id="route20-stops" class="route-stop-list" aria-label="Các trạm theo thứ tự của chiều đang chọn"></div>
         <div class="search-separator"><span>Hoặc tìm theo tuyến khác</span></div>
         <form id="search-form">
           <label for="route-number">Số tuyến</label>

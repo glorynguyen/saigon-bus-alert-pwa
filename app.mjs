@@ -1,10 +1,14 @@
-import { estimateBusPosition, fetchJson, flattenArrivals, flattenStops, includesRoute, normalizeFavoriteStops, normalizeRoutePath, orderStopsByIds, toggleFavoriteStop } from "./data.mjs";
+import { estimateBusPosition, fetchJson, flattenArrivals, flattenStops, includesRoute, normalizeFavoriteStops, normalizeRoutePath, toggleFavoriteStop } from "./data.mjs";
 import { isNewerVersion } from "./version.mjs";
 const POLL_INTERVAL_MS = 45_000;
 const ALERT_DEDUPE_MS = 10 * 60_000;
 const ALERTS_KEY = "saigon-bus-alert-alerted";
 const FAVORITES_KEY = "saigon-bus-alert-favorite-stops";
 const UPDATE_CHECK_INTERVAL_MS = 60_000;
+const DIRECTION_KEY = "saigon-bus-alert-direction";
+const ROUTE20_ID = 42;
+// Mã chiều (RouteVarId) của tuyến 20 trên EBMS.
+const DIRECTIONS = { 84: "Nhà Bè → Bến Thành", 83: "Bến Thành → Nhà Bè" };
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 
 const $ = (selector) => document.querySelector(selector);
@@ -25,6 +29,8 @@ const route20Status = $("#route20-status");
 const route20StopList = $("#route20-stops");
 const favoriteStopList = $("#favorite-stops");
 const routeMapElement = $("#route-map");
+const directionButton = $("#direction-button");
+const directionLabel = $("#direction-label");
 
 let selectedStop = null;
 let selectedRoute = "";
@@ -37,6 +43,8 @@ let route20Stops = [];
 let currentSearchStops = [];
 let favoriteStops = readFavoriteStops();
 let route20Map = null;
+let routeLayer = null;
+let activeVarId = readDirection();
 let busLayer = null;
 let stopHighlight = null;
 let needsBusFit = false;
@@ -58,6 +66,11 @@ async function checkForUpdate() {
   } catch (error) {
     console.warn("Không kiểm tra được phiên bản mới:", error);
   }
+}
+
+function readDirection() {
+  try { return localStorage.getItem(DIRECTION_KEY) === "83" ? 83 : 84; }
+  catch { return 84; }
 }
 
 function readFavoriteStops() {
@@ -346,14 +359,19 @@ function renderRoute20Stops(stops, routePath) {
   }
 
   if (window.L) {
-    route20Map = L.map(routeMapElement, { scrollWheelZoom: false });
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(route20Map);
+    if (!route20Map) {
+      routeMapElement.textContent = "";
+      route20Map = L.map(routeMapElement, { scrollWheelZoom: false });
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      }).addTo(route20Map);
+    }
+    routeLayer?.remove();
+    routeLayer = L.layerGroup().addTo(route20Map);
     const stopPoints = mappedStops.map((stop) => [stop.lat, stop.lng]);
     const linePoints = routePath.length > 1 ? routePath : stopPoints;
-    L.polyline(linePoints, { color: "#0b6b50", weight: 4, opacity: 0.8 }).addTo(route20Map);
+    L.polyline(linePoints, { color: "#0b6b50", weight: 4, opacity: 0.8 }).addTo(routeLayer);
     mappedStops.forEach((stop) => {
       const index = stops.indexOf(stop);
       const isTerminal = index === 0 || index === stops.length - 1;
@@ -363,7 +381,7 @@ function renderRoute20Stops(stops, routePath) {
         weight: 2,
         fillColor: isTerminal ? "#d05b3f" : "#0b6b50",
         fillOpacity: 1,
-      }).addTo(route20Map);
+      }).addTo(routeLayer);
       marker.bindTooltip(String(index + 1), { permanent: true, direction: "center", className: "route-marker-number" });
       marker.on("click", () => selectStop(stop));
       const popup = document.createElement("div");
@@ -385,7 +403,7 @@ function renderRoute20Stops(stops, routePath) {
   renderFavoriteStops();
   renderRoute20StopList();
   route20Status.textContent = routePath.length > 1
-    ? `${stops.length} trạm · chiều Nhà Bè đến Bến Thành`
+    ? `${stops.length} trạm`
     : `${stops.length} trạm · đường nối theo thứ tự trạm`;
   requestAnimationFrame(() => route20Map?.invalidateSize());
 }
@@ -425,29 +443,42 @@ async function loadStopsCatalog() {
   return stops;
 }
 
-async function loadRoute20Stops() {
+function clearSelection() {
+  if (monitorButton.dataset.running === "true") stopMonitoring();
+  selectedStop = null;
+  latestArrivals = [];
+  arrivalsContainer.replaceChildren();
+  busLayer?.clearLayers();
+  stopHighlight?.remove();
+  monitorButton.disabled = true;
+  selectedStopLabel.textContent = "Chọn một trạm ở phía trên để bắt đầu.";
+  setMonitorMessage("Chưa theo dõi trạm nào");
+}
+
+async function loadRoute20Direction(varId) {
+  directionButton.disabled = true;
+  route20Status.textContent = "Đang tải lộ trình…";
   try {
-    const [order, catalog] = await Promise.all([
-      fetchJson("./route20-order.json"),
-      loadStopsCatalog(),
+    const [payload, routePath] = await Promise.all([
+      fetchJson(`/api/route-stops?routeId=${ROUTE20_ID}&varId=${varId}`),
+      loadRoutePath(ROUTE20_ID, varId),
     ]);
-    const ordered = orderStopsByIds(order, catalog).map((stop) => ({ ...stop, routeNumber: "20" }));
-    if (ordered.length === 0) throw new Error("Không tìm thấy trạm tuyến 20.");
-    let routePath = [];
-    try {
-      routePath = normalizeRoutePath(await fetchJson("/api/route20-path"));
-    } catch (error) {
-      console.warn("Không tải được hình học tuyến 20, dùng đường nối giữa các trạm:", error);
-    }
-    renderRoute20Stops(ordered, routePath);
-    if (ordered.length !== order.length) {
-      route20Status.textContent = `${ordered.length}/${order.length} trạm đang có dữ liệu`;
-    }
+    const stops = flattenStops(payload).map((stop) => ({ ...stop, routeNumber: "20" }));
+    if (stops.length === 0) throw new Error("Không tìm thấy trạm tuyến 20");
+    if (varId !== activeVarId) clearSelection();
+    activeVarId = varId;
+    try { localStorage.setItem(DIRECTION_KEY, String(varId)); }
+    catch (error) { console.warn("Không lưu được chiều đi:", error); }
+    directionLabel.textContent = DIRECTIONS[varId];
+    renderRoute20Stops(stops, routePath);
   } catch (error) {
     route20Status.textContent = `Không tải được tuyến 20: ${error.message}`;
-    routeMapElement.textContent = "Hãy thử tìm tuyến 20 bên dưới hoặc tải lại trang.";
+  } finally {
+    directionButton.disabled = false;
   }
 }
+
+directionButton.addEventListener("click", () => loadRoute20Direction(activeVarId === 84 ? 83 : 84));
 
 searchForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -525,8 +556,9 @@ if ("Notification" in window && Notification.permission === "granted") {
   notifyButton.textContent = "Thông báo đã được cho phép";
 }
 
+directionLabel.textContent = DIRECTIONS[activeVarId];
 renderFavoriteStops();
-loadRoute20Stops();
+loadRoute20Direction(activeVarId);
 checkForUpdate();
 setInterval(() => {
   if (document.visibilityState === "visible") checkForUpdate();
