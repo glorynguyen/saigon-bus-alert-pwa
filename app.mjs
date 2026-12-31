@@ -1,4 +1,4 @@
-import { estimateBusPosition, fetchJson, flattenArrivals, flattenStops, includesRoute, normalizeFavoriteStops, normalizeRoutePath, toggleFavoriteStop } from "./data.mjs";
+import { estimateBusPosition, fetchJson, flattenArrivals, flattenStops, includesRoute, normalizeFavoriteStops, normalizeRoute, normalizeRoutePath, toggleFavoriteStop } from "./data.mjs";
 import { isNewerVersion } from "./version.mjs";
 import { findRoute, parseDirections } from "./routes.mjs";
 const POLL_INTERVAL_MS = 45_000;
@@ -110,6 +110,9 @@ function createFavoriteButton(stop) {
   });
   return button;
 }
+function isOnCurrentRoute(stop) {
+  return includesRoute(stop.routes, currentRoute.number) || normalizeRoute(stop.routeNumber) === normalizeRoute(currentRoute.number);
+}
 function renderFavoriteStops() {
   favoriteStopList.replaceChildren();
   if (!favoriteStops.length) {
@@ -119,6 +122,7 @@ function renderFavoriteStops() {
   }
   for (const stop of favoriteStops) {
     const row = document.createElement("div"); row.className = "favorite-stop-row";
+    if (!isOnCurrentRoute(stop)) row.style.opacity = "0.45";
     const select = document.createElement("button"); select.type = "button"; select.className = "favorite-stop";
     const details = document.createElement("span"), name = document.createElement("strong"), meta = document.createElement("small");
     name.textContent = stop.name;
