@@ -1,14 +1,18 @@
 import { estimateBusPosition, fetchJson, flattenArrivals, flattenStops, includesRoute, normalizeFavoriteStops, normalizeRoutePath, toggleFavoriteStop } from "./data.mjs";
 import { isNewerVersion } from "./version.mjs";
+import { findRoute, parseDirections } from "./routes.mjs";
 const POLL_INTERVAL_MS = 45_000;
 const ALERT_DEDUPE_MS = 10 * 60_000;
 const ALERTS_KEY = "saigon-bus-alert-alerted";
 const FAVORITES_KEY = "saigon-bus-alert-favorite-stops";
 const UPDATE_CHECK_INTERVAL_MS = 60_000;
 const DIRECTION_KEY = "saigon-bus-alert-direction";
-const ROUTE20_ID = 42;
-// Mã chiều (RouteVarId) của tuyến 20 trên EBMS.
-const DIRECTIONS = { 84: "Nhà Bè → Bến Thành", 83: "Bến Thành → Nhà Bè" };
+const ROUTE_KEY = "saigon-bus-alert-route";
+const DEFAULT_ROUTE = {
+  id: 42,
+  number: "20",
+  directions: [{ id: 84, label: "Nhà Bè → Bến Thành" }, { id: 83, label: "Bến Thành → Nhà Bè" }],
+};
 const APP_VERSION = document.querySelector('meta[name="app-version"]').content;
 
 const $ = (selector) => document.querySelector(selector);
@@ -31,6 +35,7 @@ const favoriteStopList = $("#favorite-stops");
 const routeMapElement = $("#route-map");
 const directionButton = $("#direction-button");
 const directionLabel = $("#direction-label");
+const routeName = $("#route-name");
 
 let selectedStop = null;
 let selectedRoute = "";
@@ -44,7 +49,8 @@ let currentSearchStops = [];
 let favoriteStops = readFavoriteStops();
 let route20Map = null;
 let routeLayer = null;
-let activeVarId = readDirection();
+let { route: currentRoute, varId: activeVarId } = readView();
+let loadToken = 0;
 let busLayer = null;
 let stopHighlight = null;
 let needsBusFit = false;
@@ -68,9 +74,15 @@ async function checkForUpdate() {
   }
 }
 
-function readDirection() {
-  try { return localStorage.getItem(DIRECTION_KEY) === "83" ? 83 : 84; }
-  catch { return 84; }
+function readView() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ROUTE_KEY));
+    if (saved?.route?.directions?.some((direction) => direction.id === saved.varId)) return saved;
+  } catch { /* Không đọc được thì dùng tuyến mặc định. */ }
+  let varId = 84;
+  try { if (localStorage.getItem(DIRECTION_KEY) === "83") varId = 83; }
+  catch { /* Giữ chiều mặc định. */ }
+  return { route: DEFAULT_ROUTE, varId };
 }
 
 function readFavoriteStops() {
@@ -455,52 +467,77 @@ function clearSelection() {
   setMonitorMessage("Chưa theo dõi trạm nào");
 }
 
-async function loadRoute20Direction(varId) {
+function showRouteHeader() {
+  routeName.textContent = currentRoute.number;
+  directionLabel.textContent = currentRoute.directions.find((direction) => direction.id === activeVarId)?.label ?? "";
+  directionButton.disabled = currentRoute.directions.length < 2;
+}
+
+async function loadDirection(route, varId) {
+  const token = ++loadToken;
   directionButton.disabled = true;
   route20Status.textContent = "Đang tải lộ trình…";
   try {
     const [payload, routePath] = await Promise.all([
-      fetchJson(`/api/route-stops?routeId=${ROUTE20_ID}&varId=${varId}`),
-      loadRoutePath(ROUTE20_ID, varId),
+      fetchJson(`/api/route-stops?routeId=${route.id}&varId=${varId}`),
+      loadRoutePath(route.id, varId),
     ]);
-    const stops = flattenStops(payload).map((stop) => ({ ...stop, routeNumber: "20" }));
-    if (stops.length === 0) throw new Error("Không tìm thấy trạm tuyến 20");
-    if (varId !== activeVarId) clearSelection();
+    const stops = flattenStops(payload).map((stop) => ({ ...stop, routeNumber: route.number }));
+    if (stops.length === 0) throw new Error("Chiều này chưa có trạm");
+    if (token !== loadToken) return false;
+    if (route.id !== currentRoute.id || varId !== activeVarId) clearSelection();
+    currentRoute = route;
     activeVarId = varId;
-    try { localStorage.setItem(DIRECTION_KEY, String(varId)); }
-    catch (error) { console.warn("Không lưu được chiều đi:", error); }
-    directionLabel.textContent = DIRECTIONS[varId];
+    try { localStorage.setItem(ROUTE_KEY, JSON.stringify({ route, varId })); }
+    catch (error) { console.warn("Không lưu được tuyến đang xem:", error); }
+    routeInput.value = route.number;
+    showRouteHeader();
     renderRoute20Stops(stops, routePath);
+    return true;
   } catch (error) {
-    route20Status.textContent = `Không tải được tuyến 20: ${error.message}`;
+    if (token === loadToken) route20Status.textContent = `Không tải được tuyến ${route.number}: ${error.message}`;
+    return false;
   } finally {
-    directionButton.disabled = false;
+    if (token === loadToken) directionButton.disabled = currentRoute.directions.length < 2;
   }
 }
 
-directionButton.addEventListener("click", () => loadRoute20Direction(activeVarId === 84 ? 83 : 84));
+directionButton.addEventListener("click", () => {
+  const { directions } = currentRoute;
+  const index = directions.findIndex((direction) => direction.id === activeVarId);
+  loadDirection(currentRoute, directions[(index + 1) % directions.length].id);
+});
+
+async function showStopsFromCatalog(routeNumber, reason) {
+  try {
+    const stops = (await loadStopsCatalog())
+      .filter((stop) => includesRoute(stop.routes, routeNumber))
+      .sort((a, b) => a.name.localeCompare(b.name, "vi"))
+      .map((stop) => ({ ...stop, routeNumber }));
+    renderStopOptions(stops);
+    searchStatus.textContent = `${reason.message}. Tìm thấy ${stops.length} trạm có tuyến ${routeNumber} (gộp cả hai chiều).`;
+  } catch (error) {
+    searchStatus.textContent = `Không thể tải danh sách trạm: ${error.message}. Có thể API đang chặn kết nối từ trình duyệt/mạng của bạn.`;
+  }
+}
 
 searchForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const routeNumber = routeInput.value.trim();
   if (!routeNumber) return;
   stopResults.replaceChildren();
-  searchStatus.textContent = "Đang tìm trạm tuyến…";
+  currentSearchStops = [];
+  searchStatus.textContent = "Đang tìm tuyến…";
   try {
-    const catalog = await loadStopsCatalog();
-    const order = routeNumber === "20"
-      ? new Map(route20Stops.map((stop, index) => [stop.id, index]))
-      : null;
-    const stops = catalog
-      .filter((stop) => includesRoute(stop.routes, routeNumber))
-      .sort((a, b) => order
-        ? (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.id) ?? Number.MAX_SAFE_INTEGER)
-        : a.name.localeCompare(b.name, "vi"))
-      .map((stop) => ({ ...stop, routeNumber }));
-    renderStopOptions(stops);
-    searchStatus.textContent = `Tìm thấy ${stops.length} trạm có tuyến ${routeNumber}.`;
+    const route = findRoute(await fetchJson("/api/routes"), routeNumber);
+    if (!route) throw new Error(`Không thấy tuyến ${routeNumber} trong danh sách tuyến`);
+    const directions = parseDirections(await fetchJson(`/api/vars?routeId=${route.id}`));
+    if (directions.length === 0) throw new Error("Không đọc được các chiều của tuyến");
+    if (!(await loadDirection({ ...route, directions }, directions[0].id))) throw new Error("Không tải được trạm của tuyến");
+    searchStatus.textContent = `Đã tải tuyến ${route.number} ở phía trên.`;
+    route20Status.scrollIntoView?.({ behavior: "smooth", block: "center" });
   } catch (error) {
-    searchStatus.textContent = `Không thể tải danh sách trạm: ${error.message}. Có thể API đang chặn kết nối từ trình duyệt/mạng của bạn.`;
+    await showStopsFromCatalog(routeNumber, error);
   }
 });
 
@@ -556,9 +593,9 @@ if ("Notification" in window && Notification.permission === "granted") {
   notifyButton.textContent = "Thông báo đã được cho phép";
 }
 
-directionLabel.textContent = DIRECTIONS[activeVarId];
+showRouteHeader();
 renderFavoriteStops();
-loadRoute20Direction(activeVarId);
+loadDirection(currentRoute, activeVarId);
 checkForUpdate();
 setInterval(() => {
   if (document.visibilityState === "visible") checkForUpdate();
