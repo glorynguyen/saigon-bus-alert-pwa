@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0b6b50">
     <meta name="description" content="Theo dõi ETA xe buýt TP.HCM và nhận thông báo khi xe sắp tới trạm.">
-    <meta name="app-version" content="1.8.0">
+    <meta name="app-version" content="1.9.0">
     <link rel="manifest" href="./manifest.json">
     <link rel="icon" href="./icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -29,6 +29,18 @@
           <p id="update-message">Tải phiên bản mới để tiếp tục.</p>
         </div>
         <button id="update-button" class="button button-primary" type="button">Cập nhật</button>
+      </section>
+
+      <section class="card setup-card" aria-label="Lộ trình nhanh">
+        <div style="display:flex;gap:9px;margin-bottom:8px">
+          <button id="trip-work" class="button button-primary" style="flex:1;min-width:0;padding:8px 12px;text-align:left" type="button" disabled>Đi làm · chưa lưu</button>
+          <button id="trip-work-save" class="button button-secondary" type="button" aria-label="Lưu trạm đang chọn cho Đi làm">Lưu</button>
+        </div>
+        <div style="display:flex;gap:9px;margin-bottom:8px">
+          <button id="trip-home" class="button button-primary" style="flex:1;min-width:0;padding:8px 12px;text-align:left" type="button" disabled>Về nhà · chưa lưu</button>
+          <button id="trip-home-save" class="button button-secondary" type="button" aria-label="Lưu trạm đang chọn cho Về nhà">Lưu</button>
+        </div>
+        <p id="trip-status" class="status" role="status">Chọn trạm bên dưới rồi bấm Lưu. Lần sau chỉ cần một chạm.</p>
       </section>
 
       <section class="card setup-card" aria-labelledby="setup-title">

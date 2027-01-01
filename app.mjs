@@ -4,6 +4,8 @@ import { findRoute, parseDirections } from "./routes.mjs";
 const POLL_INTERVAL_MS = 45_000;
 const NEAR_POLL_INTERVAL_MS = 15_000;
 const REMINDER_KEY = "saigon-bus-alert-reminder";
+const TRIPS_KEY = "saigon-bus-alert-trips";
+const TRIPS = { work: "Đi làm", home: "Về nhà" };
 const ALERT_DEDUPE_MS = 10 * 60_000;
 const ALERTS_KEY = "saigon-bus-alert-alerted";
 const FAVORITES_KEY = "saigon-bus-alert-favorite-stops";
@@ -39,6 +41,7 @@ const routeMapElement = $("#route-map");
 const directionButton = $("#direction-button");
 const directionLabel = $("#direction-label");
 const routeName = $("#route-name");
+const tripStatus = $("#trip-status");
 
 let selectedStop = null;
 let selectedRoute = "";
@@ -59,6 +62,8 @@ let stopHighlight = null;
 let needsBusFit = false;
 let wakeLock = null;
 let lastPollAt = 0;
+let tripRun = 0;
+let trips = readTrips();
 const routePaths = new Map();
 const alertedVehicles = readAlertHistory();
 
@@ -121,6 +126,72 @@ function restoreReminderMinutes() {
     const saved = localStorage.getItem(REMINDER_KEY);
     if (["2", "3", "5", "10"].includes(saved)) reminderMinutes.value = saved;
   } catch { /* Giữ mức nhắc mặc định. */ }
+}
+
+function saveReminderMinutes() {
+  try { localStorage.setItem(REMINDER_KEY, reminderMinutes.value); }
+  catch (error) { console.warn("Không lưu được mức nhắc:", error); }
+}
+
+function readTrips() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(TRIPS_KEY)) ?? {};
+    return Object.fromEntries(Object.entries(saved).filter(([, trip]) => trip?.stop?.id && trip.stop.name));
+  } catch { return {}; }
+}
+
+function renderTrips() {
+  for (const [key, title] of Object.entries(TRIPS)) {
+    const trip = trips[key];
+    const button = $(`#trip-${key}`);
+    button.textContent = trip ? `▶ ${title} · Tuyến ${trip.stop.routeNumber} · ${trip.stop.name}` : `${title} · chưa lưu`;
+    button.disabled = !trip;
+  }
+}
+
+function saveTrip(key) {
+  if (!selectedStop) {
+    tripStatus.textContent = "Hãy chọn một trạm bên dưới trước, rồi bấm Lưu.";
+    return;
+  }
+  // Chỉ lưu chiều đang xem khi trạm đã chọn thật sự thuộc chiều đó.
+  const onView = normalizeRoute(selectedRoute) === normalizeRoute(currentRoute.number) && route20Stops.some((stop) => stop.id === selectedStop.id);
+  trips[key] = {
+    stop: normalizeFavoriteStops([{ ...selectedStop, routeNumber: selectedRoute }])[0],
+    reminder: reminderMinutes.value,
+    view: onView ? { route: currentRoute, varId: activeVarId } : null,
+  };
+  try {
+    localStorage.setItem(TRIPS_KEY, JSON.stringify(trips));
+    tripStatus.textContent = `Đã lưu “${TRIPS[key]}”: tuyến ${selectedRoute}, ${selectedStop.name}, nhắc trước ${reminderMinutes.value} phút.`;
+  } catch (error) {
+    tripStatus.textContent = "Không lưu được. Lộ trình sẽ mất khi đóng app.";
+  }
+  renderTrips();
+}
+
+async function runTrip(key) {
+  const trip = trips[key];
+  if (!trip) return;
+  const run = ++tripRun;
+  // Phải xin quyền ngay trong lúc bấm, trước mọi await.
+  if ("Notification" in window && Notification.permission === "default") {
+    Notification.requestPermission().catch((error) => console.warn("Không xin được quyền thông báo:", error));
+  }
+  tripStatus.textContent = `Đang mở “${TRIPS[key]}”…`;
+  const { view } = trip;
+  if (view && (view.route.id !== currentRoute.id || view.varId !== activeVarId)) {
+    await loadDirection(view.route, view.varId);
+    if (run !== tripRun) return;
+  }
+  reminderMinutes.value = trip.reminder;
+  saveReminderMinutes();
+  selectStop(trip.stop);
+  if (monitorButton.dataset.running !== "true") startMonitoring();
+  tripStatus.textContent = "Notification" in window && Notification.permission === "denied"
+    ? "Đang theo dõi, nhưng trình duyệt đang chặn thông báo."
+    : "";
+  monitorStatus.scrollIntoView?.({ behavior: "smooth", block: "center" });
 }
 
 // Lấy ETA dày hơn khi có xe sắp chạm mốc nhắc, để thông báo không trễ.
@@ -605,10 +676,12 @@ searchForm.addEventListener("submit", async (event) => {
   }
 });
 
-reminderMinutes.addEventListener("change", () => {
-  try { localStorage.setItem(REMINDER_KEY, reminderMinutes.value); }
-  catch (error) { console.warn("Không lưu được mức nhắc:", error); }
-});
+reminderMinutes.addEventListener("change", saveReminderMinutes);
+
+for (const key of Object.keys(TRIPS)) {
+  $(`#trip-${key}`).addEventListener("click", () => runTrip(key));
+  $(`#trip-${key}-save`).addEventListener("click", () => saveTrip(key));
+}
 
 monitorButton.addEventListener("click", () => {
   if (monitorButton.dataset.running === "true") stopMonitoring();
@@ -666,6 +739,7 @@ if ("Notification" in window && Notification.permission === "granted") {
 }
 
 restoreReminderMinutes();
+renderTrips();
 showRouteHeader();
 renderFavoriteStops();
 const savedStop = readSelectedStop();
