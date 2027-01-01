@@ -8,6 +8,7 @@ const FAVORITES_KEY = "saigon-bus-alert-favorite-stops";
 const UPDATE_CHECK_INTERVAL_MS = 60_000;
 const DIRECTION_KEY = "saigon-bus-alert-direction";
 const ROUTE_KEY = "saigon-bus-alert-route";
+const STOP_KEY = "saigon-bus-alert-stop";
 const DEFAULT_ROUTE = {
   id: 42,
   number: "20",
@@ -54,6 +55,7 @@ let loadToken = 0;
 let busLayer = null;
 let stopHighlight = null;
 let needsBusFit = false;
+let wakeLock = null;
 const routePaths = new Map();
 const alertedVehicles = readAlertHistory();
 
@@ -83,6 +85,32 @@ function readView() {
   try { if (localStorage.getItem(DIRECTION_KEY) === "83") varId = 83; }
   catch { /* Giữ chiều mặc định. */ }
   return { route: DEFAULT_ROUTE, varId };
+}
+
+function readSelectedStop() {
+  try { return normalizeFavoriteStops([JSON.parse(localStorage.getItem(STOP_KEY))])[0]; }
+  catch { return undefined; }
+}
+function saveSelectedStop(stop) {
+  try { localStorage.setItem(STOP_KEY, JSON.stringify(stop)); }
+  catch (error) { console.warn("Không lưu được trạm đang chọn:", error); }
+}
+
+// Giữ màn hình sáng khi đang theo dõi, vì app chỉ lấy ETA lúc đang hiển thị.
+async function keepScreenOn() {
+  if (wakeLock || !navigator.wakeLock || document.visibilityState !== "visible" || monitorButton.dataset.running !== "true") return;
+  try {
+    const lock = await navigator.wakeLock.request("screen");
+    if (wakeLock || monitorButton.dataset.running !== "true") return void (await lock.release());
+    wakeLock = lock;
+    lock.addEventListener("release", () => { if (wakeLock === lock) wakeLock = null; });
+  } catch (error) {
+    console.warn("Không giữ được màn hình sáng:", error);
+  }
+}
+function releaseScreen() {
+  wakeLock?.release().catch((error) => console.warn("Không nhả được màn hình:", error));
+  wakeLock = null;
 }
 
 function readFavoriteStops() {
@@ -283,7 +311,7 @@ async function pollArrivals() {
     return;
   }
   const checkedAt = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date());
-  const status = `Đang theo dõi · cập nhật lúc ${checkedAt}`;
+  const status = `Đang theo dõi · cập nhật lúc ${checkedAt}${wakeLock ? " · giữ màn hình sáng" : ""}`;
   setMonitorMessage(status, true);
   try {
     await sendArrivalAlerts(latestArrivals, stop);
@@ -304,6 +332,7 @@ function startMonitoring() {
   }, POLL_INTERVAL_MS);
   monitorButton.textContent = "Dừng theo dõi";
   monitorButton.dataset.running = "true";
+  keepScreenOn();
 }
 
 function stopMonitoring() {
@@ -314,6 +343,7 @@ function stopMonitoring() {
   busLayer?.clearLayers();
   monitorButton.textContent = "Bắt đầu theo dõi";
   monitorButton.dataset.running = "false";
+  releaseScreen();
   setMonitorMessage("Đã dừng theo dõi");
 }
 
@@ -321,6 +351,7 @@ function selectStop(stop) {
   selectedStop = stop;
   selectedRoute = String(stop.routeNumber || routeInput.value).trim();
   if (stop.routeNumber) routeInput.value = stop.routeNumber;
+  saveSelectedStop({ ...stop, routeNumber: selectedRoute });
   selectedStopLabel.textContent = `${stop.name}${stop.address ? ` · ${stop.address}` : ""} (mã trạm ${stop.id})`;
   monitorButton.disabled = false;
   document.querySelectorAll(".stop-option, .route-stop").forEach((button) => {
@@ -462,6 +493,7 @@ async function loadStopsCatalog() {
 function clearSelection() {
   if (monitorButton.dataset.running === "true") stopMonitoring();
   selectedStop = null;
+  saveSelectedStop(null);
   latestArrivals = [];
   arrivalsContainer.replaceChildren();
   busLayer?.clearLayers();
@@ -497,6 +529,7 @@ async function loadDirection(route, varId) {
     routeInput.value = route.number;
     showRouteHeader();
     renderRoute20Stops(stops, routePath);
+    if (selectedStop) focusStop(selectedStop);
     return true;
   } catch (error) {
     if (token === loadToken) route20Status.textContent = `Không tải được tuyến ${route.number}: ${error.message}`;
@@ -569,7 +602,10 @@ notifyButton.addEventListener("click", async () => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") {
     checkForUpdate();
-    if (pollTimer) pollArrivals();
+    if (pollTimer) {
+      pollArrivals();
+      keepScreenOn();
+    }
   }
 });
 
@@ -599,6 +635,8 @@ if ("Notification" in window && Notification.permission === "granted") {
 
 showRouteHeader();
 renderFavoriteStops();
+const savedStop = readSelectedStop();
+if (savedStop) selectStop(savedStop);
 loadDirection(currentRoute, activeVarId);
 checkForUpdate();
 setInterval(() => {
