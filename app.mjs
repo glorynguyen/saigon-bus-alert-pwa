@@ -2,6 +2,8 @@ import { estimateBusPosition, fetchJson, flattenArrivals, flattenStops, includes
 import { isNewerVersion } from "./version.mjs";
 import { findRoute, parseDirections } from "./routes.mjs";
 const POLL_INTERVAL_MS = 45_000;
+const NEAR_POLL_INTERVAL_MS = 15_000;
+const REMINDER_KEY = "saigon-bus-alert-reminder";
 const ALERT_DEDUPE_MS = 10 * 60_000;
 const ALERTS_KEY = "saigon-bus-alert-alerted";
 const FAVORITES_KEY = "saigon-bus-alert-favorite-stops";
@@ -56,6 +58,7 @@ let busLayer = null;
 let stopHighlight = null;
 let needsBusFit = false;
 let wakeLock = null;
+let lastPollAt = 0;
 const routePaths = new Map();
 const alertedVehicles = readAlertHistory();
 
@@ -111,6 +114,20 @@ async function keepScreenOn() {
 function releaseScreen() {
   wakeLock?.release().catch((error) => console.warn("Không nhả được màn hình:", error));
   wakeLock = null;
+}
+
+function restoreReminderMinutes() {
+  try {
+    const saved = localStorage.getItem(REMINDER_KEY);
+    if (["2", "3", "5", "10"].includes(saved)) reminderMinutes.value = saved;
+  } catch { /* Giữ mức nhắc mặc định. */ }
+}
+
+// Lấy ETA dày hơn khi có xe sắp chạm mốc nhắc, để thông báo không trễ.
+function pollDelayMs() {
+  const threshold = Number(reminderMinutes.value) * 60;
+  const near = latestArrivals.some((arrival) => arrival.seconds > threshold && arrival.seconds <= threshold + 90);
+  return near ? NEAR_POLL_INTERVAL_MS : POLL_INTERVAL_MS;
 }
 
 function readFavoriteStops() {
@@ -262,6 +279,13 @@ async function loadRoutePath(routeId, varId) {
   }
 }
 
+// Leaflet hiểu chuỗi là HTML, nên dữ liệu từ API phải đưa vào dưới dạng văn bản.
+function textNodeFor(text) {
+  const element = document.createElement("span");
+  element.textContent = text;
+  return element;
+}
+
 async function showBuses(arrivals, stop, session) {
   if (!route20Map) return;
   const buses = [];
@@ -277,7 +301,7 @@ async function showBuses(arrivals, stop, session) {
   const icon = L.divIcon({ html: '<span style="font-size:28px;line-height:32px">🚌</span>', className: "", iconSize: [32, 32] });
   for (const { arrival, position } of buses) {
     L.marker(position, { icon, zIndexOffset: 1000 })
-      .bindTooltip(`${arrival.vehicle || "Xe"} · ${formatMinutes(arrival.seconds)} · vị trí ước tính`)
+      .bindTooltip(textNodeFor(`${arrival.vehicle || "Xe"} · ${formatMinutes(arrival.seconds)} · vị trí ước tính`))
       .addTo(busLayer);
   }
   const note = document.createElement("p");
@@ -296,6 +320,7 @@ async function pollArrivals() {
   if (!selectedStop) return;
   const session = monitorSession;
   const stop = selectedStop;
+  lastPollAt = Date.now();
   try {
     const payload = await fetchJson(`/api/eta?stopId=${encodeURIComponent(stop.id)}`);
     if (session !== monitorSession) return;
@@ -327,9 +352,11 @@ function startMonitoring() {
   monitorSession += 1;
   setMonitorMessage("Đang tải ETA…", true);
   pollArrivals();
+  // Vẫn hỏi khi app chạy nền; trình duyệt nào đóng băng tab thì timer tự dừng.
   pollTimer = setInterval(() => {
-    if (document.visibilityState === "visible") pollArrivals();
-  }, POLL_INTERVAL_MS);
+    // Trừ hao 1 giây vì timer có thể chạy sớm một chút.
+    if (Date.now() - lastPollAt >= pollDelayMs() - 1000) pollArrivals();
+  }, NEAR_POLL_INTERVAL_MS);
   monitorButton.textContent = "Dừng theo dõi";
   monitorButton.dataset.running = "true";
   keepScreenOn();
@@ -578,6 +605,11 @@ searchForm.addEventListener("submit", async (event) => {
   }
 });
 
+reminderMinutes.addEventListener("change", () => {
+  try { localStorage.setItem(REMINDER_KEY, reminderMinutes.value); }
+  catch (error) { console.warn("Không lưu được mức nhắc:", error); }
+});
+
 monitorButton.addEventListener("click", () => {
   if (monitorButton.dataset.running === "true") stopMonitoring();
   else startMonitoring();
@@ -633,6 +665,7 @@ if ("Notification" in window && Notification.permission === "granted") {
   notifyButton.textContent = "Thông báo đã được cho phép";
 }
 
+restoreReminderMinutes();
 showRouteHeader();
 renderFavoriteStops();
 const savedStop = readSelectedStop();
