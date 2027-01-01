@@ -76,11 +76,6 @@ export function includesRoute(routes, routeNumber) {
   return values.some((value) => normalizeRoute(value) === target);
 }
 
-export function orderStopsByIds(stopIds, stops) {
-  const stopsById = new Map(stops.map((stop) => [String(stop.id), stop]));
-  return stopIds.map((id) => stopsById.get(String(id))).filter(Boolean);
-}
-
 export function normalizeRoutePath(payload) {
   if (!Array.isArray(payload?.lat) || !Array.isArray(payload?.lng) || payload.lat.length !== payload.lng.length) {
     return [];

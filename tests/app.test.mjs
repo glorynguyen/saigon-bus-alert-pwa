@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { flattenArrivals, flattenStops, includesRoute, normalizeFavoriteStops, normalizeRoute, normalizeRoutePath, orderStopsByIds, toggleFavoriteStop } from "../data.mjs";
+import { flattenArrivals, flattenStops, includesRoute, normalizeFavoriteStops, normalizeRoute, normalizeRoutePath, toggleFavoriteStop } from "../data.mjs";
 import { isNewerVersion } from "../version.mjs";
 
 test("release version comparison detects newer SemVer without treating downgrades as updates", () => {
@@ -14,14 +14,6 @@ test("route matching normalizes whitespace and leading zeroes but avoids partial
   assert.equal(normalizeRoute(" 020 "), "20");
   assert.equal(includesRoute("01, 20, 139", "20"), true);
   assert.equal(includesRoute("120, 201", "20"), false);
-});
-
-test("route stop ordering follows the itinerary instead of alphabetical names", () => {
-  const ordered = orderStopsByIds([2, 1], [
-    { id: "1", name: "A Bến" },
-    { id: "2", name: "Z Trạm" },
-  ]);
-  assert.deepEqual(ordered.map((stop) => stop.id), ["2", "1"]);
 });
 
 test("route geometry is paired and invalid coordinates are rejected", () => {
