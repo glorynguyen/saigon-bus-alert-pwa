@@ -7,7 +7,7 @@ async function monitor(t, seconds) {
   t.mock.method(Date, "now", () => now);
   const app = await startApp({ api: { "/api/eta": () => [{ rNo: "20", arrs: [{ t: seconds, v: "51B" }] }] } });
   let tick;
-  globalThis.setInterval = (callback) => { tick = callback; return 1; };
+  globalThis.setInterval = (callback, ms) => { if (ms === 15_000) tick = callback; return 1; };
   await app.fire(app.stops()[0]);
   await app.fire(app.element("monitor-button"));
   const polls = () => app.calls.filter((url) => url.startsWith("/api/eta")).length;
