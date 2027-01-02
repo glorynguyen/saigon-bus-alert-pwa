@@ -42,6 +42,9 @@ const directionButton = $("#direction-button");
 const directionLabel = $("#direction-label");
 const routeName = $("#route-name");
 const tripStatus = $("#trip-status");
+const waitScreen = $("#wait-screen");
+const waitOpen = $("#wait-open");
+const waitStatus = $("#wait-status");
 
 let selectedStop = null;
 let selectedRoute = "";
@@ -63,6 +66,8 @@ let needsBusFit = false;
 let wakeLock = null;
 let lastPollAt = 0;
 let tripRun = 0;
+let waitTimer = null;
+let receivedAt = 0;
 let trips = readTrips();
 const routePaths = new Map();
 const alertedVehicles = readAlertHistory();
@@ -188,10 +193,10 @@ async function runTrip(key) {
   saveReminderMinutes();
   selectStop(trip.stop);
   if (monitorButton.dataset.running !== "true") startMonitoring();
+  openWaitScreen();
   tripStatus.textContent = "Notification" in window && Notification.permission === "denied"
     ? "Đang theo dõi, nhưng trình duyệt đang chặn thông báo."
     : "";
-  monitorStatus.scrollIntoView?.({ behavior: "smooth", block: "center" });
 }
 
 // Lấy ETA dày hơn khi có xe sắp chạm mốc nhắc, để thông báo không trễ.
@@ -266,6 +271,36 @@ function saveAlertHistory() {
 function setMonitorMessage(message, active = false) {
   monitorStatus.classList.toggle("is-active", active);
   monitorStatus.lastElementChild.textContent = message;
+  waitStatus.textContent = message;
+}
+
+// Đếm ngược từ lần nhận dữ liệu gần nhất, để thấy app vẫn đang chạy giữa hai lần hỏi.
+function renderWaitScreen() {
+  if (waitScreen.hidden || !selectedStop) return;
+  $("#wait-stop").textContent = `Tuyến ${selectedRoute} · ${selectedStop.name}`;
+  $("#wait-warning").textContent = "Notification" in window && Notification.permission === "denied" ? "Trình duyệt đang chặn thông báo." : "";
+  const next = latestArrivals[0];
+  const age = Math.round((Date.now() - receivedAt) / 1000);
+  $("#wait-time").textContent = next ? formatMinutes(Math.max(0, next.seconds - age)) : "—";
+  if (next) $("#wait-detail").textContent = `${next.vehicle ? `Xe ${next.vehicle} · ` : ""}dữ liệu nhận ${age} giây trước`;
+  else $("#wait-detail").textContent = receivedAt ? "Chưa có dự báo xe" : "Đang tải dự báo…";
+}
+
+// Chỉ có một bản đồ, nên chuyển nó qua lại giữa trang chính và màn hình chờ.
+function openWaitScreen() {
+  if (monitorButton.dataset.running !== "true") return;
+  waitScreen.hidden = false;
+  $("#wait-map").append(routeMapElement);
+  requestAnimationFrame(() => route20Map?.invalidateSize());
+  waitTimer ??= setInterval(renderWaitScreen, 1000);
+  renderWaitScreen();
+}
+function closeWaitScreen() {
+  if (waitTimer) clearInterval(waitTimer);
+  waitTimer = null;
+  waitScreen.hidden = true;
+  $("#map-home").append(routeMapElement);
+  requestAnimationFrame(() => route20Map?.invalidateSize());
 }
 
 function formatMinutes(seconds) {
@@ -396,13 +431,17 @@ async function pollArrivals() {
     const payload = await fetchJson(`/api/eta?stopId=${encodeURIComponent(stop.id)}`);
     if (session !== monitorSession) return;
     latestArrivals = flattenArrivals(payload, selectedRoute);
+    receivedAt = Date.now();
     renderArrivals(latestArrivals);
+    renderWaitScreen();
     showBuses(latestArrivals, stop, session).catch((error) => console.warn("Không vẽ được xe:", error));
   } catch (error) {
     if (session !== monitorSession) return;
     latestArrivals = [];
+    receivedAt = Date.now();
     arrivalsContainer.replaceChildren();
     busLayer?.clearLayers();
+    renderWaitScreen();
     setMonitorMessage(`Không lấy được ETA: ${error.message}. Sẽ thử lại.`);
     return;
   }
@@ -421,6 +460,7 @@ function startMonitoring() {
   if (!selectedStop) return;
   if (pollTimer) clearInterval(pollTimer);
   monitorSession += 1;
+  receivedAt = 0;
   setMonitorMessage("Đang tải ETA…", true);
   pollArrivals();
   // Vẫn hỏi khi app chạy nền; trình duyệt nào đóng băng tab thì timer tự dừng.
@@ -430,6 +470,8 @@ function startMonitoring() {
   }, NEAR_POLL_INTERVAL_MS);
   monitorButton.textContent = "Dừng theo dõi";
   monitorButton.dataset.running = "true";
+  waitOpen.hidden = false;
+  renderWaitScreen();
   keepScreenOn();
 }
 
@@ -441,6 +483,8 @@ function stopMonitoring() {
   busLayer?.clearLayers();
   monitorButton.textContent = "Bắt đầu theo dõi";
   monitorButton.dataset.running = "false";
+  waitOpen.hidden = true;
+  closeWaitScreen();
   releaseScreen();
   setMonitorMessage("Đã dừng theo dõi");
 }
@@ -685,8 +729,14 @@ for (const key of Object.keys(TRIPS)) {
 
 monitorButton.addEventListener("click", () => {
   if (monitorButton.dataset.running === "true") stopMonitoring();
-  else startMonitoring();
+  else {
+    startMonitoring();
+    openWaitScreen();
+  }
 });
+waitOpen.addEventListener("click", openWaitScreen);
+$("#wait-minimize").addEventListener("click", closeWaitScreen);
+$("#wait-boarded").addEventListener("click", stopMonitoring);
 
 notifyButton.addEventListener("click", async () => {
   if (!("Notification" in window)) {

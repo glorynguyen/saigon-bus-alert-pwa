@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0b6b50">
     <meta name="description" content="Theo dõi ETA xe buýt TP.HCM và nhận thông báo khi xe sắp tới trạm.">
-    <meta name="app-version" content="1.9.0">
+    <meta name="app-version" content="1.10.0">
     <link rel="manifest" href="./manifest.json">
     <link rel="icon" href="./icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -60,7 +60,9 @@
           <div class="favorites-heading"><h3 id="favorites-title">★ Trạm yêu thích</h3><span>Chọn nhanh trạm đã lưu</span></div>
           <div id="favorite-stops" class="favorite-stops" aria-live="polite"></div>
         </section>
-        <div id="route-map" class="route-map" role="application" aria-label="Bản đồ trạm của tuyến đang chọn"></div>
+        <div id="map-home">
+          <div id="route-map" class="route-map" role="application" aria-label="Bản đồ trạm của tuyến đang chọn"></div>
+        </div>
         <div id="route20-stops" class="route-stop-list" aria-label="Các trạm theo thứ tự của chiều đang chọn"></div>
         <div class="search-separator"><span>Hoặc tìm theo tuyến khác</span></div>
         <form id="search-form">
@@ -97,6 +99,7 @@
         <div class="action-row">
           <button id="notify-button" class="button button-secondary" type="button">Cho phép thông báo</button>
           <button id="monitor-button" class="button button-primary" type="button" disabled>Bắt đầu theo dõi</button>
+          <button id="wait-open" class="button button-secondary" type="button" hidden>Màn hình chờ</button>
         </div>
         <div id="monitor-status" class="monitor-status" role="status" aria-live="polite">
           <span class="status-dot"></span>
@@ -114,6 +117,19 @@
         <span class="footer-links"><span>Phiên bản <span id="app-version"></span></span><a href="https://buyttphcm.com.vn/Route" target="_blank" rel="noreferrer">Nguồn dữ liệu EBMS</a></span>
       </footer>
     </main>
+    <div id="wait-screen" role="dialog" aria-modal="true" aria-label="Chờ xe" style="position:fixed;inset:0;z-index:2000;overflow:auto;overscroll-behavior:contain;background:#f3f7f4" hidden>
+      <div style="max-width:520px;margin:0 auto;padding:24px 16px;text-align:center">
+        <p id="wait-stop" style="margin:0;font-size:16px;font-weight:700"></p>
+        <p id="wait-time" style="margin:8px 0 0;color:#0b6b50;font-family:Manrope,sans-serif;font-size:72px;font-weight:800;line-height:1.1">—</p>
+        <p id="wait-detail" style="margin:4px 0 12px;color:#4d625a;font-size:14px"></p>
+        <div id="wait-map" style="text-align:left"></div>
+        <p id="wait-status" role="status" style="margin:10px 0 0;color:#4d625a;font-size:13px"></p>
+        <p id="wait-warning" style="margin:6px 0 0;color:#a4432c;font-size:13px"></p>
+        <button id="wait-boarded" class="button button-primary" style="width:100%;min-height:60px;margin-top:14px;font-size:18px" type="button">Đã lên xe</button>
+        <button id="wait-minimize" class="button button-secondary" style="width:100%;margin-top:8px" type="button">Thu nhỏ, vẫn theo dõi</button>
+        <p style="margin:10px 0 0;color:#4d625a;font-size:12px">Đừng khoá máy, app có thể không nhắc được.</p>
+      </div>
+    </div>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script type="module" src="./app.mjs"></script>
   </body>
