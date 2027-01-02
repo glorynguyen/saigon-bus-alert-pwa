@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0b6b50">
     <meta name="description" content="Theo dõi ETA xe buýt TP.HCM và nhận thông báo khi xe sắp tới trạm.">
-    <meta name="app-version" content="1.11.0">
+    <meta name="app-version" content="1.12.0">
     <link rel="manifest" href="./manifest.json">
     <link rel="icon" href="./icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -122,6 +122,8 @@
         <p id="wait-stop" style="margin:0;font-size:16px;font-weight:700"></p>
         <p id="wait-time" style="margin:8px 0 0;color:#0b6b50;font-family:Manrope,sans-serif;font-size:72px;font-weight:800;line-height:1.1">—</p>
         <p id="wait-detail" style="margin:4px 0 12px;color:#4d625a;font-size:14px"></p>
+        <p id="leave-info" role="status" style="margin:0 0 8px;font-size:16px;font-weight:700"></p>
+        <button id="leave-toggle" class="button button-secondary" style="margin-bottom:10px" type="button">🚶 Nhắc giờ ra trạm</button>
         <div id="wait-map" style="text-align:left"></div>
         <p id="wait-status" role="status" style="margin:10px 0 0;color:#4d625a;font-size:13px"></p>
         <p id="wait-warning" style="margin:6px 0 0;color:#a4432c;font-size:13px"></p>
@@ -144,5 +146,6 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script type="module" src="./app.mjs"></script>
     <script type="module" src="./ride.mjs"></script>
+    <script type="module" src="./leave.mjs"></script>
   </body>
 </html>
